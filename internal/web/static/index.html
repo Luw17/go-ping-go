@@ -154,8 +154,9 @@
     <div class="brand"><span class="dot"></span> Go Ping Go</div>
     <div class="toolbar">
       <a class="btn secondary" href="/status-page" target="_blank">Status Page</a>
-      <input id="apiKeyInput" type="password" placeholder="API Key (GOPINGGO_API_KEY)" />
-      <button class="secondary" onclick="saveKey()">Conectar</button>
+      <span id="authStatus" class="pill unknown" title="Protege criação/edição de alvos e canais na VPS">Desconectado</span>
+      <input id="apiKeyInput" type="password" placeholder="Chave de acesso (GOPINGGO_API_KEY)" />
+      <button id="connectBtn" class="secondary" onclick="saveKey()">Conectar</button>
       <button onclick="openTargetModal()">+ Novo Alvo</button>
     </div>
   </header>
@@ -175,7 +176,10 @@
       <button id="tabTargets" class="tab active" onclick="switchTab('targets')">Alvos</button>
       <button id="tabIncidents" class="tab" onclick="switchTab('incidents')">Incidentes</button>
       <button id="tabAlerts" class="tab" onclick="switchTab('alerts')">Canais de Alerta</button>
-      <button class="secondary" style="margin-left:auto" onclick="refreshAll()">Atualizar</button>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+        <span id="lastRefreshLabel" class="muted"></span>
+        <button id="refreshBtn" class="secondary" onclick="refreshAll(true)">↻ Atualizar</button>
+      </div>
     </div>
 
     <section id="panelTargets" class="card">
@@ -325,7 +329,14 @@
       return `<span class="pill ${cls}">${score}/100</span>`;
     }
 
-    async function refreshAll() {
+    async function refreshAll(manual = false) {
+      const btn = document.getElementById('refreshBtn');
+      const authBadge = document.getElementById('authStatus');
+      const lastLabel = document.getElementById('lastRefreshLabel');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '↻ Atualizando...';
+      }
       try {
         showError('');
         const [tRes, iRes, aRes] = await Promise.all([
@@ -336,6 +347,11 @@
         const targets = tRes.data || [];
         const incidents = iRes.data || [];
         const alerts = aRes.data || [];
+
+        if (authBadge) {
+          authBadge.className = 'pill up';
+          authBadge.textContent = 'Conectado';
+        }
 
         document.getElementById('kpiTotal').textContent = targets.length;
         document.getElementById('kpiUp').textContent = targets.filter(t => t.current_status === 'up').length;
@@ -349,8 +365,25 @@
         renderTargets(targets);
         renderIncidents(incidents);
         renderAlerts(alerts);
+
+        if (lastLabel) {
+          lastLabel.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+        }
+        if (btn && manual) {
+          btn.textContent = '✓ Atualizado';
+          setTimeout(() => { btn.textContent = '↻ Atualizar'; btn.disabled = false; }, 700);
+          return;
+        }
       } catch (err) {
+        if (authBadge) {
+          authBadge.className = 'pill down';
+          authBadge.textContent = 'Sem acesso';
+        }
         showError('Erro ao carregar dados: ' + err.message);
+      }
+      if (btn) {
+        btn.textContent = '↻ Atualizar';
+        btn.disabled = false;
       }
     }
 
