@@ -114,12 +114,21 @@ type IncidentRepository interface {
 	ListRecent(ctx context.Context, limit int) ([]Incident, error)
 }
 
-// NotificationEvent is emitted by core engines (monitor, auditor) on state transitions.
+// NotificationAttachment carries an optional binary file (e.g., PDF audit report).
+type NotificationAttachment struct {
+	Filename    string
+	ContentType string
+	Data        []byte
+}
+
+// NotificationEvent is emitted by core engines (monitor, auditor) on state transitions
+// or triggered manually by the user (e.g., sending an audit report).
 type NotificationEvent struct {
 	Type       AlertEvent
 	Target     Target
 	Incident   *Incident
 	Message    string
+	Attachment *NotificationAttachment
 	OccurredAt time.Time
 }
 

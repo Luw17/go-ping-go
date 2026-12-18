@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b1020" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <title>Go Ping Go — Monitor de Uptime, Saúde Técnica e SEO</title>
   <style>
     :root {
@@ -296,6 +297,7 @@
   <script>
     const keyInput = document.getElementById('apiKeyInput');
     keyInput.value = localStorage.getItem('gopinggo_api_key') || '';
+    let cachedAlertChannels = [];
 
     function saveKey() {
       localStorage.setItem('gopinggo_api_key', keyInput.value.trim());
@@ -349,6 +351,7 @@
         const targets = tRes.data || [];
         const incidents = iRes.data || [];
         const alerts = aRes.data || [];
+        cachedAlertChannels = alerts;
 
         if (authBadge) {
           authBadge.className = 'pill up';
@@ -488,29 +491,135 @@
       openDetailModal('Auditando ' + name + '...', '<p class="muted">Executando auditoria de rede, segurança e SEO...</p>');
       try {
         const res = await apiFetch('/api/v1/targets/' + id + '/audits', { method: 'POST' });
-        const a = res.data;
-        const rep = a.report || {};
-        const findings = (rep.findings || []).map(f =>
-          `<li><span class="pill ${f.severity}">${f.severity}</span> <strong>[${f.pillar}]</strong> ${escapeHtml(f.message)}</li>`
-        ).join('') || '<li class="muted">Nenhum problema encontrado.</li>';
-        const regs = (a.regressions || []).map(r =>
-          `<li><span class="pill ${r.severity}">${r.severity}</span> ${escapeHtml(r.message)}</li>`
-        ).join('');
-
-        document.getElementById('detailContent').innerHTML = `
-          <p><strong>Health Score:</strong> ${scoreBadge(a.health_score)}
-             &nbsp;Rede: <strong>${a.network_score ?? '-'}</strong>
-             &nbsp;|&nbsp;Segurança: <strong>${a.security_score ?? '-'}</strong>
-             &nbsp;|&nbsp;SEO: <strong>${a.seo_score ?? '-'}</strong></p>
-          ${regs ? '<h4>Regressões Detectadas</h4><ul>' + regs + '</ul>' : ''}
-          <h4>Achados</h4>
-          <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${findings}</ul>
-          <h4>Relatório JSON</h4>
-          <pre>${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
-        `;
+        renderAuditModal(name, res.data);
         refreshAll();
       } catch (err) {
         document.getElementById('detailContent').innerHTML = `<p style="color:#fca5a5">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    async function openSavedAudit(auditId, name) {
+      openDetailModal('Auditoria — ' + name, '<p class="muted">Carregando relatório...</p>');
+      try {
+        const res = await apiFetch('/api/v1/audits/' + auditId);
+        renderAuditModal(name, res.data);
+      } catch (err) {
+        document.getElementById('detailContent').innerHTML = `<p style="color:#fca5a5">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    function renderAuditModal(name, a) {
+      document.getElementById('detailTitle').textContent = 'Auditoria — ' + name;
+      const rep = a.report || {};
+      const findings = (rep.findings || []).map(f =>
+        `<li><span class="pill ${f.severity}">${f.severity}</span> <strong>[${f.pillar}]</strong> ${escapeHtml(f.message)}</li>`
+      ).join('') || '<li class="muted">Nenhum problema encontrado.</li>';
+      const regs = (a.regressions || []).map(r =>
+        `<li><span class="pill ${r.severity}">${r.severity}</span> ${escapeHtml(r.message)}</li>`
+      ).join('');
+
+      const activeChannels = (cachedAlertChannels || []).filter(c => c.is_active);
+      const channelCheckboxes = activeChannels.length
+        ? activeChannels.map(c => `
+            <label style="flex-direction:row;align-items:center;gap:6px;color:var(--text);cursor:pointer">
+              <input type="checkbox" class="audit-channel-cb" value="${c.id}" checked />
+              <span>${escapeHtml(c.name)} <span class="muted">(${c.type})</span></span>
+            </label>
+          `).join('')
+        : '<span class="muted">Nenhum canal de alerta ativo cadastrado.</span>';
+
+      document.getElementById('detailContent').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+          <div>
+            <strong>Health Score:</strong> ${scoreBadge(a.health_score)}
+            &nbsp;Rede: <strong>${a.network_score ?? '-'}</strong>
+            &nbsp;|&nbsp;Segurança: <strong>${a.security_score ?? '-'}</strong>
+            &nbsp;|&nbsp;SEO: <strong>${a.seo_score ?? '-'}</strong>
+          </div>
+          <button onclick="downloadAuditPDF('${a.id}', '${escapeHtml(name)}')">⬇ Baixar PDF</button>
+        </div>
+
+        <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px">
+          <div style="font-weight:600;margin-bottom:8px;font-size:0.9rem">Enviar relatório para canais de alerta</div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px">${channelCheckboxes}</div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <label style="flex-direction:row;align-items:center;gap:6px;color:var(--text);cursor:pointer">
+              <input id="auditIncludePDF" type="checkbox" checked />
+              <span>Anexar relatório em PDF</span>
+            </label>
+            <button id="sendAuditBtn" class="secondary" ${activeChannels.length ? '' : 'disabled'} onclick="sendAuditToAlerts('${a.id}')">Enviar nos canais selecionados</button>
+          </div>
+          <div id="auditNotifyStatus" class="muted" style="margin-top:8px"></div>
+        </div>
+
+        ${regs ? '<h4>Regressões Detectadas</h4><ul>' + regs + '</ul>' : ''}
+        <h4>Achados</h4>
+        <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${findings}</ul>
+        <h4>Relatório JSON</h4>
+        <pre>${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
+      `;
+    }
+
+    async function downloadAuditPDF(auditId, name) {
+      try {
+        const key = localStorage.getItem('gopinggo_api_key') || '';
+        const headers = {};
+        if (key) headers['Authorization'] = 'Bearer ' + key;
+        const res = await fetch('/api/v1/audits/' + auditId + '/pdf', { headers });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || ('HTTP ' + res.status));
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/);
+        const filename = match ? match[1] : ('gopinggo-audit-' + auditId.slice(0, 8) + '.pdf');
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert('Erro ao baixar PDF: ' + err.message);
+      }
+    }
+
+    async function sendAuditToAlerts(auditId) {
+      const btn = document.getElementById('sendAuditBtn');
+      const statusEl = document.getElementById('auditNotifyStatus');
+      const channelIds = Array.from(document.querySelectorAll('.audit-channel-cb:checked')).map(el => el.value);
+      const includePdf = Boolean(document.getElementById('auditIncludePDF')?.checked);
+
+      if (!channelIds.length) {
+        statusEl.textContent = 'Selecione pelo menos um canal.';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+      statusEl.textContent = '';
+
+      try {
+        const res = await apiFetch('/api/v1/audits/' + auditId + '/notify', {
+          method: 'POST',
+          body: JSON.stringify({ channel_ids: channelIds, include_pdf: includePdf })
+        });
+        const results = res.data || [];
+        statusEl.innerHTML = results.map(r =>
+          r.sent
+            ? `<span style="color:#86efac">✓ ${escapeHtml(r.channel_name)} (${r.type})</span>`
+            : `<span style="color:#fca5a5">✗ ${escapeHtml(r.channel_name)}: ${escapeHtml(r.error)}</span>`
+        ).join(' &nbsp;•&nbsp; ');
+        refreshAll();
+      } catch (err) {
+        statusEl.innerHTML = `<span style="color:#fca5a5">Erro: ${escapeHtml(err.message)}</span>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Enviar nos canais selecionados';
       }
     }
 
@@ -527,7 +636,13 @@
           `<tr><td><span class="pill ${c.status}">${c.status}</span></td><td>${c.status_code ?? '-'}</td><td>${c.ttfb_ms ?? '-'} ms</td><td>${c.total_ms ?? '-'} ms</td><td class="muted">${fmtDate(c.checked_at)}</td></tr>`
         ).join('') || '<tr><td colspan="5" class="muted">Sem checks ainda.</td></tr>';
         const audits = (aRes.data || []).map(a =>
-          `<li>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} (${a.trigger_type})</li>`
+          `<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <span>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} <span class="muted">(${a.trigger_type})</span></span>
+            <span class="actions">
+              <button class="secondary" onclick="openSavedAudit('${a.id}', '${escapeHtml(name)}')">Ver</button>
+              <button class="secondary" onclick="downloadAuditPDF('${a.id}', '${escapeHtml(name)}')">PDF</button>
+            </span>
+          </li>`
         ).join('') || '<li class="muted">Sem auditorias ainda.</li>';
 
         document.getElementById('detailContent').innerHTML = `
@@ -536,7 +651,7 @@
           <h4>Últimos Checks</h4>
           <table><thead><tr><th>Status</th><th>HTTP</th><th>TTFB</th><th>Total</th><th>Quando</th></tr></thead><tbody>${checks}</tbody></table>
           <h4>Últimas Auditorias</h4>
-          <ul>${audits}</ul>
+          <ul style="padding-left:0;list-style:none">${audits}</ul>
         `;
       } catch (err) {
         document.getElementById('detailContent').innerHTML = `<p style="color:#fca5a5">${escapeHtml(err.message)}</p>`;

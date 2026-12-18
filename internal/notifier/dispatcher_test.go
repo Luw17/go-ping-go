@@ -126,3 +126,55 @@ func TestDispatcher_WebhookAndDiscordDelivery(t *testing.T) {
 		t.Fatalf("expected nil delivery error, got %s", *repo.lastErr)
 	}
 }
+
+func TestDiscordSender_MultipartPDFAttachment(t *testing.T) {
+	var gotContentType string
+	var gotPayload string
+	var gotFilename string
+	var gotFileBytes []byte
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotContentType = r.Header.Get("Content-Type")
+		if err := r.ParseMultipartForm(4 << 20); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gotPayload = r.FormValue("payload_json")
+		f, fh, err := r.FormFile("files[0]")
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer f.Close()
+		gotFilename = fh.Filename
+		gotFileBytes, _ = io.ReadAll(f)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	cfg, _ := json.Marshal(map[string]any{"webhook_url": srv.URL})
+	sender := &DiscordSender{client: srv.Client()}
+
+	err := sender.Send(context.Background(), domain.AlertChannel{
+		ID:     "ch-1",
+		Name:   "Discord",
+		Type:   domain.AlertChannelDiscord,
+		Config: cfg,
+	}, domain.NotificationEvent{
+		Type:       domain.AlertEventAuditReport,
+		Target:     domain.Target{ID: "t-1", Name: "CMS", URL: "https://cms.luw17.online"},
+		Message:    "Health Score: 94/100",
+		OccurredAt: time.Now().UTC(),
+		Attachment: &domain.NotificationAttachment{
+			Filename:    "audit.pdf",
+			ContentType: "application/pdf",
+			Data:        []byte("%PDF-1.4 fake"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("DiscordSender with PDF failed: %v", err)
+	}
+	if gotPayload == "" || gotFilename != "audit.pdf" || string(gotFileBytes) != "%PDF-1.4 fake" {
+		t.Fatalf("unexpected multipart upload: ct=%q file=%q len=%d", gotContentType, gotFilename, len(gotFileBytes))
+	}
+}

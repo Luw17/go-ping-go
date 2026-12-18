@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Go Ping Go">
+  <defs>
+    <linearGradient id="gpg-accent" x1="14" y1="14" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#00ADD8"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 8H42L56 22V56H22L8 42V8Z" fill="#0F172A"/>
+  <path d="M8.75 8.75H41.69L55.25 22.31V55.25H22.31L8.75 41.69V8.75Z" stroke="url(#gpg-accent)" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- 4-point Go family sparkle -->
+  <path d="M44.5 15C44.9 18 45.4 19.1 48.5 19.5C45.4 19.9 44.9 21 44.5 24C44.1 21 43.6 19.9 40.5 19.5C43.6 19.1 44.1 18 44.5 15Z" fill="#00ADD8"/>
+  <!-- Heartbeat / ping pulse line -->
+  <path d="M13.5 34H22.5L27 21.5L33.5 44.5L39 29L42.5 34H50.5" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Emerald live ping dot -->
+  <circle cx="50.5" cy="34" r="3.5" fill="#10B981"/>
+  <circle cx="50.5" cy="34" r="6" stroke="#10B981" stroke-opacity="0.35" stroke-width="1.5"/>
+</svg>

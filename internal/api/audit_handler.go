@@ -2,14 +2,24 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"time"
 
+	"github.com/Luw17/go-ping-go/internal/auditor"
 	"github.com/Luw17/go-ping-go/internal/domain"
+	"github.com/Luw17/go-ping-go/internal/notifier"
 )
 
 // AuditRunner triggers an on-demand audit for a target.
 type AuditRunner interface {
 	RunForTarget(ctx context.Context, target domain.Target, trigger domain.AuditTrigger) (domain.Audit, error)
+}
+
+// DirectAlertSender delivers an explicit notification to chosen (or all active) channels.
+type DirectAlertSender interface {
+	SendDirect(ctx context.Context, channelIDs []string, event domain.NotificationEvent) ([]notifier.DeliveryResult, error)
 }
 
 func (s *Server) handleTriggerAudit(w http.ResponseWriter, r *http.Request) {
@@ -62,4 +72,129 @@ func (s *Server) handleGetAudit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"data": audit})
+}
+
+func (s *Server) handleAuditPDF(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	audit, err := s.audits.GetByID(r.Context(), id)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if audit.Status != domain.AuditStatusCompleted {
+		writeError(w, http.StatusBadRequest, "cannot generate PDF for an incomplete or failed audit")
+		return
+	}
+
+	target, err := s.targets.GetByID(r.Context(), audit.TargetID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+
+	report, regressions, err := decodeAuditData(audit)
+	if err != nil {
+		s.logger.Error("decode audit data failed", "audit_id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to decode audit report")
+		return
+	}
+
+	pdfBytes, err := auditor.RenderPDF(target.Name, string(audit.TriggerType), report, regressions)
+	if err != nil {
+		s.logger.Error("render audit pdf failed", "audit_id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to generate PDF")
+		return
+	}
+
+	filename := auditor.PDFFilename(target.Name, report.AuditedAt)
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(pdfBytes)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pdfBytes)
+}
+
+type notifyAuditPayload struct {
+	ChannelIDs []string `json:"channel_ids"`
+	IncludePDF bool     `json:"include_pdf"`
+}
+
+func (s *Server) handleNotifyAudit(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	audit, err := s.audits.GetByID(r.Context(), id)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if audit.Status != domain.AuditStatusCompleted {
+		writeError(w, http.StatusBadRequest, "cannot notify an incomplete or failed audit")
+		return
+	}
+	if s.directAlertSender == nil {
+		writeError(w, http.StatusServiceUnavailable, "notifier not configured")
+		return
+	}
+
+	var payload notifyAuditPayload
+	if r.ContentLength > 0 {
+		if err := decodeJSON(r, &payload); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON payload: "+err.Error())
+			return
+		}
+	}
+
+	target, err := s.targets.GetByID(r.Context(), audit.TargetID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+
+	report, regressions, err := decodeAuditData(audit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to decode audit report")
+		return
+	}
+
+	var attachment *domain.NotificationAttachment
+	if payload.IncludePDF {
+		pdfBytes, err := auditor.RenderPDF(target.Name, string(audit.TriggerType), report, regressions)
+		if err != nil {
+			s.logger.Error("render audit pdf for notify failed", "audit_id", id, "error", err)
+			writeError(w, http.StatusInternalServerError, "failed to generate PDF attachment")
+			return
+		}
+		attachment = &domain.NotificationAttachment{
+			Filename:    auditor.PDFFilename(target.Name, report.AuditedAt),
+			ContentType: "application/pdf",
+			Data:        pdfBytes,
+		}
+	}
+
+	event := domain.NotificationEvent{
+		Type:       domain.AlertEventAuditReport,
+		Target:     target,
+		Message:    auditor.FormatSummaryText(target.Name, report, regressions),
+		Attachment: attachment,
+		OccurredAt: time.Now().UTC(),
+	}
+
+	results, err := s.directAlertSender.SendDirect(r.Context(), payload.ChannelIDs, event)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"data": results})
+}
+
+func decodeAuditData(audit domain.Audit) (auditor.Report, []auditor.Regression, error) {
+	var report auditor.Report
+	if err := json.Unmarshal(audit.Report, &report); err != nil {
+		return auditor.Report{}, nil, err
+	}
+	var regressions []auditor.Regression
+	if len(audit.Regressions) > 0 {
+		_ = json.Unmarshal(audit.Regressions, &regressions)
+	}
+	return report, regressions, nil
 }

@@ -21,6 +21,7 @@ const (
 	AlertEventRecovery        AlertEvent = "recovery"
 	AlertEventSSLExpiring     AlertEvent = "ssl_expiring"
 	AlertEventAuditRegression AlertEvent = "audit_regression"
+	AlertEventAuditReport     AlertEvent = "audit_report"
 )
 
 // AlertChannel represents a pluggable notification destination.

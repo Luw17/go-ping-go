@@ -88,6 +88,80 @@ func (d *Dispatcher) SendTest(ctx context.Context, channel domain.AlertChannel) 
 	return err
 }
 
+// DeliveryResult summarizes the delivery outcome for one alert channel.
+type DeliveryResult struct {
+	ChannelID   string `json:"channel_id"`
+	ChannelName string `json:"channel_name"`
+	Type        string `json:"type"`
+	Sent        bool   `json:"sent"`
+	Error       string `json:"error,omitempty"`
+}
+
+// SendDirect synchronously delivers an event to specific channels (or all active channels if channelIDs is empty).
+func (d *Dispatcher) SendDirect(ctx context.Context, channelIDs []string, event domain.NotificationEvent) ([]DeliveryResult, error) {
+	if event.OccurredAt.IsZero() {
+		event.OccurredAt = time.Now().UTC()
+	}
+
+	var targets []domain.AlertChannel
+	if len(channelIDs) == 0 {
+		all, err := d.channels.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, ch := range all {
+			if ch.IsActive {
+				targets = append(targets, ch)
+			}
+		}
+	} else {
+		for _, id := range channelIDs {
+			ch, err := d.channels.GetByID(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			targets = append(targets, ch)
+		}
+	}
+
+	results := make([]DeliveryResult, 0, len(targets))
+	for _, ch := range targets {
+		sender, ok := d.senders[ch.Type]
+		if !ok {
+			results = append(results, DeliveryResult{
+				ChannelID:   ch.ID,
+				ChannelName: ch.Name,
+				Type:        string(ch.Type),
+				Sent:        false,
+				Error:       "unsupported channel type",
+			})
+			continue
+		}
+
+		sendCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err := sender.Send(sendCtx, ch, event)
+		cancel()
+
+		now := time.Now().UTC()
+		var errMsg *string
+		res := DeliveryResult{
+			ChannelID:   ch.ID,
+			ChannelName: ch.Name,
+			Type:        string(ch.Type),
+			Sent:        err == nil,
+		}
+		if err != nil {
+			s := err.Error()
+			errMsg = &s
+			res.Error = s
+		}
+		_ = d.channels.RecordDelivery(ctx, ch.ID, now, errMsg)
+		results = append(results, res)
+	}
+
+	return results, nil
+}
+
 func (d *Dispatcher) handleEvent(ctx context.Context, event domain.NotificationEvent) {
 	channels, err := d.channels.ListActiveForEvent(ctx, event.Type)
 	if err != nil {

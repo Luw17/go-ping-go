@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <title>Status Page — Go Ping Go</title>
   <style>
     :root { --bg:#0b1020; --panel:#121a2f; --border:#243254; --text:#e6ecf8; --muted:#8ea0c5; --green:#22c55e; --red:#ef4444; --yellow:#f59e0b; }
@@ -26,7 +29,10 @@
 </head>
 <body>
   <main>
-    <h1 style="margin:0 0 16px">Status dos Serviços</h1>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap">
+      <img src="/logo.svg" alt="Go Ping Go" height="34" style="display:block" />
+      <span class="muted">Status dos Serviços</span>
+    </div>
     <div id="overall" class="banner operational">Carregando status...</div>
     <div id="services" class="list"></div>
     <footer id="updated">Powered by Go Ping Go</footer>

@@ -56,6 +56,7 @@ gopinggo migrate
 # Auditar qualquer URL direto no terminal (sem precisar de banco)
 gopinggo audit https://cms.luw17.online
 gopinggo audit https://cms.luw17.online --json
+gopinggo audit https://cms.luw17.online --pdf relatorio.pdf
 
 # Ver versão
 gopinggo version
@@ -88,7 +89,7 @@ gopinggo version
   * `GET / POST /api/v1/targets` • `GET / PUT / DELETE /api/v1/targets/{id}`
   * `GET /api/v1/targets/{id}/checks` • `GET /api/v1/targets/{id}/uptime`
   * `GET /api/v1/targets/{id}/incidents` • `GET /api/v1/incidents`
-  * `POST / GET /api/v1/targets/{id}/audits` • `GET /api/v1/audits/{id}`
+  * `POST / GET /api/v1/targets/{id}/audits` • `GET /api/v1/audits/{id}` • `GET /api/v1/audits/{id}/pdf` • `POST /api/v1/audits/{id}/notify`
   * `GET / POST /api/v1/alert-channels` • `GET / PUT / DELETE /api/v1/alert-channels/{id}` • `POST /api/v1/alert-channels/{id}/test`
 
 ---

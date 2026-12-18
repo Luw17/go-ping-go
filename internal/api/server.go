@@ -20,46 +20,49 @@ type HealthChecker interface {
 
 // Dependencies groups repositories and services required by the HTTP server.
 type Dependencies struct {
-	Logger        *slog.Logger
-	APIKey        string
-	Health        HealthChecker
-	Targets       domain.TargetRepository
-	Checks        domain.CheckRepository
-	Incidents     domain.IncidentRepository
-	Audits        domain.AuditRepository
-	AuditRunner   AuditRunner
-	AlertChannels domain.AlertChannelRepository
-	AlertTester   AlertTester
+	Logger            *slog.Logger
+	APIKey            string
+	Health            HealthChecker
+	Targets           domain.TargetRepository
+	Checks            domain.CheckRepository
+	Incidents         domain.IncidentRepository
+	Audits            domain.AuditRepository
+	AuditRunner       AuditRunner
+	AlertChannels     domain.AlertChannelRepository
+	AlertTester       AlertTester
+	DirectAlertSender DirectAlertSender
 }
 
 // Server exposes the Go Ping Go HTTP API using stdlib net/http.
 type Server struct {
-	logger        *slog.Logger
-	apiKey        string
-	health        HealthChecker
-	targets       domain.TargetRepository
-	checks        domain.CheckRepository
-	incidents     domain.IncidentRepository
-	audits        domain.AuditRepository
-	auditRunner   AuditRunner
-	alertChannels domain.AlertChannelRepository
-	alertTester   AlertTester
-	mux           *http.ServeMux
+	logger            *slog.Logger
+	apiKey            string
+	health            HealthChecker
+	targets           domain.TargetRepository
+	checks            domain.CheckRepository
+	incidents         domain.IncidentRepository
+	audits            domain.AuditRepository
+	auditRunner       AuditRunner
+	alertChannels     domain.AlertChannelRepository
+	alertTester       AlertTester
+	directAlertSender DirectAlertSender
+	mux               *http.ServeMux
 }
 
 func NewServer(deps Dependencies) *Server {
 	s := &Server{
-		logger:        deps.Logger,
-		apiKey:        deps.APIKey,
-		health:        deps.Health,
-		targets:       deps.Targets,
-		checks:        deps.Checks,
-		incidents:     deps.Incidents,
-		audits:        deps.Audits,
-		auditRunner:   deps.AuditRunner,
-		alertChannels: deps.AlertChannels,
-		alertTester:   deps.AlertTester,
-		mux:           http.NewServeMux(),
+		logger:            deps.Logger,
+		apiKey:            deps.APIKey,
+		health:            deps.Health,
+		targets:           deps.Targets,
+		checks:            deps.Checks,
+		incidents:         deps.Incidents,
+		audits:            deps.Audits,
+		auditRunner:       deps.AuditRunner,
+		alertChannels:     deps.AlertChannels,
+		alertTester:       deps.AlertTester,
+		directAlertSender: deps.DirectAlertSender,
+		mux:               http.NewServeMux(),
 	}
 	s.routes()
 	return s
@@ -92,6 +95,8 @@ func (s *Server) routes() {
 	apiMux.HandleFunc("POST /api/v1/targets/{id}/audits", s.handleTriggerAudit)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/audits", s.handleListTargetAudits)
 	apiMux.HandleFunc("GET /api/v1/audits/{id}", s.handleGetAudit)
+	apiMux.HandleFunc("GET /api/v1/audits/{id}/pdf", s.handleAuditPDF)
+	apiMux.HandleFunc("POST /api/v1/audits/{id}/notify", s.handleNotifyAudit)
 	apiMux.HandleFunc("GET /api/v1/alert-channels", s.handleListAlertChannels)
 	apiMux.HandleFunc("POST /api/v1/alert-channels", s.handleCreateAlertChannel)
 	apiMux.HandleFunc("GET /api/v1/alert-channels/{id}", s.handleGetAlertChannel)

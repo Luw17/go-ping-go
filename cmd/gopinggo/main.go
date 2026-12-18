@@ -123,16 +123,17 @@ func runServe() error {
 	}()
 
 	apiServer := api.NewServer(api.Dependencies{
-		Logger:        logger,
-		APIKey:        cfg.APIKey,
-		Health:        pool,
-		Targets:       targetRepo,
-		Checks:        checkRepo,
-		Incidents:     incidentRepo,
-		Audits:        auditRepo,
-		AuditRunner:   auditService,
-		AlertChannels: alertRepo,
-		AlertTester:   dispatcher,
+		Logger:            logger,
+		APIKey:            cfg.APIKey,
+		Health:            pool,
+		Targets:           targetRepo,
+		Checks:            checkRepo,
+		Incidents:         incidentRepo,
+		Audits:            auditRepo,
+		AuditRunner:       auditService,
+		AlertChannels:     alertRepo,
+		AlertTester:       dispatcher,
+		DirectAlertSender: dispatcher,
 	})
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,
@@ -192,10 +193,17 @@ func runMigrate() error {
 
 func runAuditCLI(args []string) error {
 	var targetURL string
+	var pdfOut string
 	asJSON := false
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		if a == "--json" {
 			asJSON = true
+			continue
+		}
+		if a == "--pdf" && i+1 < len(args) {
+			pdfOut = args[i+1]
+			i++
 			continue
 		}
 		if targetURL == "" {
@@ -203,13 +211,24 @@ func runAuditCLI(args []string) error {
 		}
 	}
 	if targetURL == "" {
-		return fmt.Errorf("usage: gopinggo audit <url> [--json]")
+		return fmt.Errorf("usage: gopinggo audit <url> [--json] [--pdf <file.pdf>]")
 	}
 
 	engine := auditor.NewEngine()
 	report, err := engine.Run(context.Background(), targetURL, nil)
 	if err != nil {
 		return err
+	}
+
+	if pdfOut != "" {
+		pdfBytes, err := auditor.RenderPDF(targetURL, "manual", report, nil)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(pdfOut, pdfBytes, 0o644); err != nil {
+			return fmt.Errorf("write pdf %s: %w", pdfOut, err)
+		}
+		fmt.Printf("PDF report saved to %s (%d bytes)\n", pdfOut, len(pdfBytes))
 	}
 
 	if asJSON {

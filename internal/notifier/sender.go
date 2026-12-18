@@ -3,11 +3,14 @@ package notifier
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 
@@ -52,17 +55,27 @@ func (s *WebhookSender) Send(ctx context.Context, channel domain.AlertChannel, e
 	if event.Incident != nil {
 		payload["incident"] = event.Incident
 	}
+	if event.Attachment != nil && len(event.Attachment.Data) > 0 {
+		payload["attachment"] = map[string]any{
+			"filename":     event.Attachment.Filename,
+			"content_type": event.Attachment.ContentType,
+			"data_base64":  base64.StdEncoding.EncodeToString(event.Attachment.Data),
+		}
+	}
 
 	return postJSON(ctx, s.client, cfg.URL, payload, cfg.Headers)
 }
 
-// DiscordSender posts a formatted embed to a Discord webhook URL.
+const defaultDiscordAvatarURL = "https://raw.githubusercontent.com/Luw17/go-ping-go/main/assets/brand/discord-avatar.png"
+
+// DiscordSender posts a formatted embed (and optional file attachment) to a Discord webhook URL.
 type DiscordSender struct {
 	client *http.Client
 }
 
 type discordConfig struct {
 	WebhookURL string `json:"webhook_url"`
+	AvatarURL  string `json:"avatar_url,omitempty"`
 }
 
 func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, event domain.NotificationEvent) error {
@@ -72,6 +85,11 @@ func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, e
 	}
 	if strings.TrimSpace(cfg.WebhookURL) == "" {
 		return fmt.Errorf("discord config requires webhook_url")
+	}
+
+	avatarURL := strings.TrimSpace(cfg.AvatarURL)
+	if avatarURL == "" {
+		avatarURL = defaultDiscordAvatarURL
 	}
 
 	color := 0x3b82f6
@@ -84,12 +102,18 @@ func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, e
 		color = 0xf59e0b
 	}
 
+	desc := event.Message
+	if len(desc) > 4000 {
+		desc = desc[:3997] + "..."
+	}
+
 	payload := map[string]any{
-		"username": "Go Ping Go",
+		"username":   "Go Ping Go",
+		"avatar_url": avatarURL,
 		"embeds": []map[string]any{
 			{
 				"title":       fmt.Sprintf("[%s] %s", strings.ToUpper(string(event.Type)), event.Target.Name),
-				"description": event.Message,
+				"description": desc,
 				"url":         event.Target.URL,
 				"color":       color,
 				"timestamp":   event.OccurredAt.UTC().Format(time.RFC3339),
@@ -97,10 +121,31 @@ func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, e
 		},
 	}
 
-	return postJSON(ctx, s.client, cfg.WebhookURL, payload, nil)
+	if event.Attachment == nil || len(event.Attachment.Data) == 0 {
+		return postJSON(ctx, s.client, cfg.WebhookURL, payload, nil)
+	}
+
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("marshal discord payload: %w", err)
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if err := mw.WriteField("payload_json", string(payloadJSON)); err != nil {
+		return err
+	}
+	if err := writeMultipartFile(mw, "files[0]", event.Attachment); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+
+	return postMultipart(ctx, s.client, cfg.WebhookURL, mw.FormDataContentType(), &body)
 }
 
-// TelegramSender delivers messages via Telegram Bot API.
+// TelegramSender delivers messages (or PDF documents) via Telegram Bot API.
 type TelegramSender struct {
 	client  *http.Client
 	baseURL string
@@ -124,19 +169,44 @@ func (s *TelegramSender) Send(ctx context.Context, channel domain.AlertChannel, 
 	if base == "" {
 		base = "https://api.telegram.org"
 	}
-	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", strings.TrimRight(base, "/"), cfg.BotToken)
+	text := fmt.Sprintf("Go Ping Go [%s]\n%s", strings.ToUpper(string(event.Type)), event.Message)
 
-	text := fmt.Sprintf("🔔 Go Ping Go [%s]\n%s", strings.ToUpper(string(event.Type)), event.Message)
-	payload := map[string]any{
-		"chat_id":                  cfg.ChatID,
-		"text":                     text,
-		"disable_web_page_preview": true,
+	if event.Attachment == nil || len(event.Attachment.Data) == 0 {
+		endpoint := fmt.Sprintf("%s/bot%s/sendMessage", strings.TrimRight(base, "/"), cfg.BotToken)
+		payload := map[string]any{
+			"chat_id":                  cfg.ChatID,
+			"text":                     text,
+			"disable_web_page_preview": true,
+		}
+		return postJSON(ctx, s.client, endpoint, payload, nil)
 	}
 
-	return postJSON(ctx, s.client, endpoint, payload, nil)
+	// Telegram sendDocument caption limit is 1024 characters.
+	caption := text
+	if len(caption) > 1000 {
+		caption = caption[:997] + "..."
+	}
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if err := mw.WriteField("chat_id", cfg.ChatID); err != nil {
+		return err
+	}
+	if err := mw.WriteField("caption", caption); err != nil {
+		return err
+	}
+	if err := writeMultipartFile(mw, "document", event.Attachment); err != nil {
+		return err
+	}
+	if err := mw.Close(); err != nil {
+		return err
+	}
+
+	endpoint := fmt.Sprintf("%s/bot%s/sendDocument", strings.TrimRight(base, "/"), cfg.BotToken)
+	return postMultipart(ctx, s.client, endpoint, mw.FormDataContentType(), &body)
 }
 
-// EmailSender sends notifications over SMTP.
+// EmailSender sends notifications (with optional PDF attachment) over SMTP.
 type EmailSender struct{}
 
 type emailConfig struct {
@@ -168,18 +238,77 @@ func (s *EmailSender) Send(_ context.Context, channel domain.AlertChannel, event
 	}
 
 	subject := fmt.Sprintf("[Go Ping Go] %s — %s", strings.ToUpper(string(event.Type)), event.Target.Name)
-	body := fmt.Sprintf(
-		"From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n\r\nTarget: %s (%s)\r\nTime: %s\r\n",
-		cfg.From,
-		strings.Join(cfg.To, ", "),
-		subject,
+	plainBody := fmt.Sprintf("%s\r\n\r\nTarget: %s (%s)\r\nTime: %s\r\n",
 		event.Message,
 		event.Target.Name,
 		event.Target.URL,
 		event.OccurredAt.UTC().Format(time.RFC3339),
 	)
 
-	return smtp.SendMail(addr, auth, cfg.From, cfg.To, []byte(body))
+	var msg bytes.Buffer
+	if event.Attachment == nil || len(event.Attachment.Data) == 0 {
+		fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
+			cfg.From, strings.Join(cfg.To, ", "), subject, plainBody)
+	} else {
+		boundary := "GOPINGGO-BOUNDARY-7F2A91"
+		fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%s\r\n\r\n",
+			cfg.From, strings.Join(cfg.To, ", "), subject, boundary)
+		fmt.Fprintf(&msg, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", boundary, plainBody)
+		ct := event.Attachment.ContentType
+		if ct == "" {
+			ct = "application/pdf"
+		}
+		fmt.Fprintf(&msg, "--%s\r\nContent-Type: %s; name=%q\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=%q\r\n\r\n",
+			boundary, ct, event.Attachment.Filename, event.Attachment.Filename)
+		encoded := base64.StdEncoding.EncodeToString(event.Attachment.Data)
+		for i := 0; i < len(encoded); i += 76 {
+			end := i + 76
+			if end > len(encoded) {
+				end = len(encoded)
+			}
+			msg.WriteString(encoded[i:end] + "\r\n")
+		}
+		fmt.Fprintf(&msg, "--%s--\r\n", boundary)
+	}
+
+	return smtp.SendMail(addr, auth, cfg.From, cfg.To, msg.Bytes())
+}
+
+func writeMultipartFile(mw *multipart.Writer, fieldName string, att *domain.NotificationAttachment) error {
+	ct := att.ContentType
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	h := make(textproto.MIMEHeader)
+	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, fieldName, att.Filename))
+	h.Set("Content-Type", ct)
+	part, err := mw.CreatePart(h)
+	if err != nil {
+		return err
+	}
+	_, err = part.Write(att.Data)
+	return err
+}
+
+func postMultipart(ctx context.Context, client *http.Client, endpoint, contentType string, body *bytes.Buffer) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
+	if err != nil {
+		return fmt.Errorf("create multipart request: %w", err)
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("User-Agent", "GoPingGo-Notifier/1.0")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("http %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+	}
+	return nil
 }
 
 func postJSON(ctx context.Context, client *http.Client, endpoint string, payload any, extraHeaders map[string]string) error {
