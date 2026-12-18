@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>Go Ping Go — Monitor de Uptime, Saúde Técnica e SEO</title>
   <style>
     :root {
@@ -96,7 +98,7 @@
       border-bottom: 1px solid var(--border);
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
     th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
     tr:last-child td { border-bottom: none; }
     .pill {
@@ -151,7 +153,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><span class="dot"></span> Go Ping Go</div>
+    <div class="brand"><img src="/logo.svg" alt="Go Ping Go" height="32" style="display:block" /></div>
     <div class="toolbar">
       <a class="btn secondary" href="/status-page" target="_blank">Status Page</a>
       <span id="authStatus" class="pill unknown" title="Protege criação/edição de alvos e canais na VPS">Desconectado</span>
@@ -403,10 +405,12 @@
           <td>${scoreBadge(t.last_audit_score)}</td>
           <td class="muted">${t.ssl_expires_at ? new Date(t.ssl_expires_at).toLocaleDateString('pt-BR') : '-'}</td>
           <td class="muted">${fmtDate(t.last_checked_at)}</td>
-          <td class="actions">
-            <button class="secondary" onclick="runAudit('${t.id}', '${escapeHtml(t.name)}')">Auditar</button>
-            <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeHtml(t.name)}')">Detalhes</button>
-            <button class="danger" onclick="deleteTarget('${t.id}')">Excluir</button>
+          <td>
+            <div class="actions">
+              <button class="secondary" onclick="runAudit('${t.id}', '${escapeHtml(t.name)}')">Auditar</button>
+              <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeHtml(t.name)}')">Detalhes</button>
+              <button class="danger" onclick="deleteTarget('${t.id}')">Excluir</button>
+            </div>
           </td>
         </tr>
       `).join('');
@@ -441,9 +445,11 @@
           <td><span class="pill info">${a.type}</span></td>
           <td class="muted">${(a.events || []).join(', ')}</td>
           <td class="muted">${fmtDate(a.last_sent_at)}${a.last_error ? '<br/><span style="color:#fca5a5">' + escapeHtml(a.last_error) + '</span>' : ''}</td>
-          <td class="actions">
-            <button class="secondary" onclick="testAlert('${a.id}')">Testar</button>
-            <button class="danger" onclick="deleteAlert('${a.id}')">Excluir</button>
+          <td>
+            <div class="actions">
+              <button class="secondary" onclick="testAlert('${a.id}')">Testar</button>
+              <button class="danger" onclick="deleteAlert('${a.id}')">Excluir</button>
+            </div>
           </td>
         </tr>
       `).join('');
