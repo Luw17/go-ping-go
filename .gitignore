@@ -1,0 +1,21 @@
+# Binaries
+bin/
+gopinggo
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test & coverage
+*.test
+*.out
+coverage.html
+
+# Env files
+.env
+.env.local
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store

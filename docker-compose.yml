@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: gopinggo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gopinggo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gopinggo}
+      POSTGRES_DB: ${POSTGRES_DB:-gopinggo}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gopinggo} -d ${POSTGRES_DB:-gopinggo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  gopinggo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gopinggo-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${GOPINGGO_PORT:-8080}:8080"
+    environment:
+      GOPINGGO_ADDR: ":8080"
+      GOPINGGO_API_KEY: ${GOPINGGO_API_KEY:-change-me-in-production}
+      GOPINGGO_LOG_LEVEL: ${GOPINGGO_LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-gopinggo}:${POSTGRES_PASSWORD:-gopinggo}@postgres:5432/${POSTGRES_DB:-gopinggo}?sslmode=disable
+      GOPINGGO_MONITOR_WORKERS: ${GOPINGGO_MONITOR_WORKERS:-10}
+      GOPINGGO_CHECK_RETENTION_DAYS: ${GOPINGGO_CHECK_RETENTION_DAYS:-30}
+      GOPINGGO_SSL_ALERT_DAYS: ${GOPINGGO_SSL_ALERT_DAYS:-14}
+
+volumes:
+  postgres_data:
