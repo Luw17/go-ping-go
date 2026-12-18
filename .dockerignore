@@ -3,6 +3,7 @@
 .env
 .env.*
 bin/
+dist/
 *.test
 *.out
 coverage.html

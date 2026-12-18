@@ -2,6 +2,8 @@
 
 FROM golang:1.25-alpine AS builder
 
+ARG VERSION=dev
+
 WORKDIR /src
 
 RUN apk add --no-cache ca-certificates tzdata
@@ -11,7 +13,7 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/gopinggo ./cmd/gopinggo
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/gopinggo ./cmd/gopinggo
 
 FROM alpine:3.21
 

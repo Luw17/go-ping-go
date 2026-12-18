@@ -16,6 +16,7 @@ services:
       retries: 10
 
   gopinggo:
+    image: ghcr.io/luw17/go-ping-go:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -30,7 +31,7 @@ services:
       GOPINGGO_ADDR: ":8080"
       GOPINGGO_API_KEY: ${GOPINGGO_API_KEY:-change-me-in-production}
       GOPINGGO_LOG_LEVEL: ${GOPINGGO_LOG_LEVEL:-info}
-      DATABASE_URL: postgres://${POSTGRES_USER:-gopinggo}:${POSTGRES_PASSWORD:-gopinggo}@postgres:5432/${POSTGRES_DB:-gopinggo}?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-gopinggo}:${POSTGRES_PASSWORD:-gopinggo}@postgres:5432/${POSTGRES_DB:-gopinggo}?sslmode=disable}
       GOPINGGO_MONITOR_WORKERS: ${GOPINGGO_MONITOR_WORKERS:-10}
       GOPINGGO_CHECK_RETENTION_DAYS: ${GOPINGGO_CHECK_RETENTION_DAYS:-30}
       GOPINGGO_SSL_ALERT_DAYS: ${GOPINGGO_SSL_ALERT_DAYS:-14}
