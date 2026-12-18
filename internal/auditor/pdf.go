@@ -71,12 +71,13 @@ func RenderPDF(targetName, triggerType string, report Report, regressions []Regr
 		auditedStr, strings.ToUpper(triggerType), report.DurationMS, report.Network.StatusCode)), "", 1, "L", false, 0, "")
 	pdf.Ln(4)
 
-	// Score cards (4 columns across 180mm usable width)
-	drawScoreCard(pdf, t, 15, pdf.GetY(), 42, "Health Score", report.HealthScore)
-	drawScoreCard(pdf, t, 61, pdf.GetY(), 42, "Rede & TLS", report.NetworkScore)
-	drawScoreCard(pdf, t, 107, pdf.GetY(), 42, "Segurança", report.SecurityScore)
-	drawScoreCard(pdf, t, 153, pdf.GetY(), 42, "SEO & Social", report.SEOScore)
-	pdf.SetY(pdf.GetY() + 25)
+	// Score cards (4 columns across 180mm usable width, all aligned on the same row)
+	cardsY := pdf.GetY()
+	drawScoreCard(pdf, t, 15, cardsY, 42, "Health Score", report.HealthScore)
+	drawScoreCard(pdf, t, 61, cardsY, 42, "Rede & TLS", report.NetworkScore)
+	drawScoreCard(pdf, t, 107, cardsY, 42, "Segurança", report.SecurityScore)
+	drawScoreCard(pdf, t, 153, cardsY, 42, "SEO & Social", report.SEOScore)
+	pdf.SetY(cardsY + 26)
 
 	// Regressions (if any)
 	if len(regressions) > 0 {
