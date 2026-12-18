@@ -84,6 +84,18 @@ type TargetRepository interface {
 	ClaimDueForCheck(ctx context.Context, limit int) ([]Target, error)
 	UpdateCheckState(ctx context.Context, state TargetCheckStateUpdate) error
 	MarkSSLAlertSent(ctx context.Context, targetID string, sentAt time.Time) error
+
+	// ClaimDueForAudit atomically fetches active targets due for scheduled audits.
+	ClaimDueForAudit(ctx context.Context, limit int) ([]Target, error)
+	UpdateAuditState(ctx context.Context, targetID string, score *int16, auditedAt, nextAuditAt time.Time) error
+}
+
+// AuditRepository persists and retrieves technical/security/SEO audits.
+type AuditRepository interface {
+	Create(ctx context.Context, audit Audit) (Audit, error)
+	GetByID(ctx context.Context, id string) (Audit, error)
+	GetLatestCompletedByTarget(ctx context.Context, targetID string) (*Audit, error)
+	ListByTarget(ctx context.Context, targetID string, limit int) ([]Audit, error)
 }
 
 // CheckRepository stores and queries uptime check history.

@@ -19,34 +19,40 @@ type HealthChecker interface {
 
 // Dependencies groups repositories and services required by the HTTP server.
 type Dependencies struct {
-	Logger    *slog.Logger
-	APIKey    string
-	Health    HealthChecker
-	Targets   domain.TargetRepository
-	Checks    domain.CheckRepository
-	Incidents domain.IncidentRepository
+	Logger      *slog.Logger
+	APIKey      string
+	Health      HealthChecker
+	Targets     domain.TargetRepository
+	Checks      domain.CheckRepository
+	Incidents   domain.IncidentRepository
+	Audits      domain.AuditRepository
+	AuditRunner AuditRunner
 }
 
 // Server exposes the Go Ping Go HTTP API using stdlib net/http.
 type Server struct {
-	logger    *slog.Logger
-	apiKey    string
-	health    HealthChecker
-	targets   domain.TargetRepository
-	checks    domain.CheckRepository
-	incidents domain.IncidentRepository
-	mux       *http.ServeMux
+	logger      *slog.Logger
+	apiKey      string
+	health      HealthChecker
+	targets     domain.TargetRepository
+	checks      domain.CheckRepository
+	incidents   domain.IncidentRepository
+	audits      domain.AuditRepository
+	auditRunner AuditRunner
+	mux         *http.ServeMux
 }
 
 func NewServer(deps Dependencies) *Server {
 	s := &Server{
-		logger:    deps.Logger,
-		apiKey:    deps.APIKey,
-		health:    deps.Health,
-		targets:   deps.Targets,
-		checks:    deps.Checks,
-		incidents: deps.Incidents,
-		mux:       http.NewServeMux(),
+		logger:      deps.Logger,
+		apiKey:      deps.APIKey,
+		health:      deps.Health,
+		targets:     deps.Targets,
+		checks:      deps.Checks,
+		incidents:   deps.Incidents,
+		audits:      deps.Audits,
+		auditRunner: deps.AuditRunner,
+		mux:         http.NewServeMux(),
 	}
 	s.routes()
 	return s
@@ -75,6 +81,9 @@ func (s *Server) routes() {
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/uptime", s.handleTargetUptime)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/incidents", s.handleListTargetIncidents)
 	apiMux.HandleFunc("GET /api/v1/incidents", s.handleListIncidents)
+	apiMux.HandleFunc("POST /api/v1/targets/{id}/audits", s.handleTriggerAudit)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}/audits", s.handleListTargetAudits)
+	apiMux.HandleFunc("GET /api/v1/audits/{id}", s.handleGetAudit)
 
 	s.mux.Handle("/api/v1/", s.apiKeyAuth(apiMux))
 }

@@ -185,6 +185,44 @@ func (r *TargetRepo) MarkSSLAlertSent(ctx context.Context, targetID string, sent
 	return mapPGError(err)
 }
 
+func (r *TargetRepo) ClaimDueForAudit(ctx context.Context, limit int) ([]domain.Target, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+
+	query := `
+		WITH due AS (
+			SELECT id
+			FROM targets
+			WHERE is_active = TRUE
+			  AND audit_enabled = TRUE
+			  AND (next_audit_at IS NULL OR next_audit_at <= NOW())
+			ORDER BY COALESCE(next_audit_at, '1970-01-01'::timestamptz) ASC
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED
+		)
+		UPDATE targets t
+		SET next_audit_at = NOW() + make_interval(hours => GREATEST(t.audit_interval_hours, 1))
+		FROM due
+		WHERE t.id = due.id
+		RETURNING ` + targetColumnsAliased("t")
+
+	return r.queryTargets(ctx, query, limit)
+}
+
+func (r *TargetRepo) UpdateAuditState(ctx context.Context, targetID string, score *int16, auditedAt, nextAuditAt time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE targets
+		SET
+			last_audit_score = COALESCE($2, last_audit_score),
+			last_audited_at = $3,
+			next_audit_at = $4,
+			updated_at = NOW()
+		WHERE id = $1
+	`, targetID, score, auditedAt, nextAuditAt)
+	return mapPGError(err)
+}
+
 func (r *TargetRepo) queryTargets(ctx context.Context, query string, args ...any) ([]domain.Target, error) {
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {
