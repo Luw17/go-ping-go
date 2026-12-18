@@ -13,6 +13,7 @@ const (
 type Incident struct {
 	ID                 string         `json:"id"`
 	TargetID           string         `json:"target_id"`
+	TargetName         string         `json:"target_name,omitempty"`
 	Status             IncidentStatus `json:"status"`
 	Cause              string         `json:"cause"`
 	StartedAt          time.Time      `json:"started_at"`

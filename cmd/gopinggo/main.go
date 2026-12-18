@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,6 +18,7 @@ import (
 	"github.com/Luw17/go-ping-go/internal/api"
 	"github.com/Luw17/go-ping-go/internal/auditor"
 	"github.com/Luw17/go-ping-go/internal/config"
+	"github.com/Luw17/go-ping-go/internal/mcp"
 	"github.com/Luw17/go-ping-go/internal/monitor"
 	"github.com/Luw17/go-ping-go/internal/notifier"
 	"github.com/Luw17/go-ping-go/internal/store/postgres"
@@ -49,7 +51,7 @@ func main() {
 	case "version", "-v", "--version":
 		fmt.Printf("gopinggo %s\n", version)
 	default:
-		fmt.Fprintf(os.Stderr, "usage: gopinggo [serve|migrate|audit <url> [--json]|version]\n")
+		fmt.Fprintf(os.Stderr, "usage: gopinggo [serve|migrate|audit <url> [--json] [--pdf <file.pdf>] [--min-score <N>] [--fail-on-critical] [--sitemap-sample <N>]|version]\n")
 		os.Exit(2)
 	}
 }
@@ -122,6 +124,16 @@ func runServe() error {
 		auditScheduler.Run(ctx)
 	}()
 
+	mcpServer := mcp.NewServer(mcp.Dependencies{
+		Targets:     targetRepo,
+		Checks:      checkRepo,
+		Incidents:   incidentRepo,
+		Audits:      auditRepo,
+		AuditRunner: auditService,
+		AuditEngine: auditEngine,
+		Version:     version,
+	})
+
 	apiServer := api.NewServer(api.Dependencies{
 		Logger:            logger,
 		APIKey:            cfg.APIKey,
@@ -134,6 +146,8 @@ func runServe() error {
 		AlertChannels:     alertRepo,
 		AlertTester:       dispatcher,
 		DirectAlertSender: dispatcher,
+		Publisher:         dispatcher,
+		MCPHandler:        mcpServer,
 	})
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,
@@ -195,27 +209,46 @@ func runAuditCLI(args []string) error {
 	var targetURL string
 	var pdfOut string
 	asJSON := false
+	minScore := -1
+	failOnCritical := false
+	sitemapSample := 5
+
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "--json" {
+		switch {
+		case a == "--json":
 			asJSON = true
-			continue
-		}
-		if a == "--pdf" && i+1 < len(args) {
+		case a == "--fail-on-critical":
+			failOnCritical = true
+		case a == "--pdf" && i+1 < len(args):
 			pdfOut = args[i+1]
 			i++
-			continue
-		}
-		if targetURL == "" {
+		case a == "--min-score" && i+1 < len(args):
+			v, err := strconv.Atoi(args[i+1])
+			if err != nil || v < 0 || v > 100 {
+				return fmt.Errorf("--min-score must be an integer between 0 and 100")
+			}
+			minScore = v
+			i++
+		case a == "--sitemap-sample" && i+1 < len(args):
+			v, err := strconv.Atoi(args[i+1])
+			if err != nil || v < 0 || v > 20 {
+				return fmt.Errorf("--sitemap-sample must be an integer between 0 and 20")
+			}
+			sitemapSample = v
+			i++
+		case !strings.HasPrefix(a, "-") && targetURL == "":
 			targetURL = a
 		}
 	}
 	if targetURL == "" {
-		return fmt.Errorf("usage: gopinggo audit <url> [--json] [--pdf <file.pdf>]")
+		return fmt.Errorf("usage: gopinggo audit <url> [--json] [--pdf <file.pdf>] [--min-score <0-100>] [--fail-on-critical] [--sitemap-sample <0-20>]")
 	}
 
 	engine := auditor.NewEngine()
-	report, err := engine.Run(context.Background(), targetURL, nil)
+	report, err := engine.RunWithOptions(context.Background(), targetURL, auditor.RunOptions{
+		SitemapSample: sitemapSample,
+	})
 	if err != nil {
 		return err
 	}
@@ -234,21 +267,40 @@ func runAuditCLI(args []string) error {
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(report)
+		if err := enc.Encode(report); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("Go Ping Go Audit: %s\n", report.Network.FinalURL)
+		fmt.Printf("Status: HTTP %d | HTTPS: %v | Tempo: %dms\n", report.Network.StatusCode, report.Network.UsesHTTPS, report.DurationMS)
+		fmt.Printf("Health Score: %d/100 (Rede: %d | Segurança: %d | SEO: %d)\n",
+			report.HealthScore, report.NetworkScore, report.SecurityScore, report.SEOScore)
+		if len(report.Findings) == 0 {
+			fmt.Println("Nenhum problema encontrado.")
+		} else {
+			fmt.Printf("\nAchados (%d):\n", len(report.Findings))
+			for _, f := range report.Findings {
+				fmt.Printf("  [%s] (%s) %s\n", strings.ToUpper(string(f.Severity)), f.Pillar, f.Message)
+			}
+		}
 	}
 
-	fmt.Printf("Go Ping Go Audit: %s\n", report.Network.FinalURL)
-	fmt.Printf("Status: HTTP %d | HTTPS: %v | Tempo: %dms\n", report.Network.StatusCode, report.Network.UsesHTTPS, report.DurationMS)
-	fmt.Printf("Health Score: %d/100 (Rede: %d | Segurança: %d | SEO: %d)\n",
-		report.HealthScore, report.NetworkScore, report.SecurityScore, report.SEOScore)
-	if len(report.Findings) == 0 {
-		fmt.Println("Nenhum problema encontrado.")
-		return nil
+	// CI/CD quality gates
+	if minScore >= 0 && int(report.HealthScore) < minScore {
+		return fmt.Errorf("CI gate failed: health score %d < --min-score %d", report.HealthScore, minScore)
 	}
-	fmt.Printf("\nAchados (%d):\n", len(report.Findings))
-	for _, f := range report.Findings {
-		fmt.Printf("  [%s] (%s) %s\n", strings.ToUpper(string(f.Severity)), f.Pillar, f.Message)
+	if failOnCritical {
+		criticalCount := 0
+		for _, f := range report.Findings {
+			if f.Severity == auditor.SeverityCritical {
+				criticalCount++
+			}
+		}
+		if criticalCount > 0 {
+			return fmt.Errorf("CI gate failed: %d critical finding(s) detected", criticalCount)
+		}
 	}
+
 	return nil
 }
 

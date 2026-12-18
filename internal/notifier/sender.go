@@ -98,7 +98,7 @@ func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, e
 		color = 0xef4444
 	case domain.AlertEventRecovery:
 		color = 0x22c55e
-	case domain.AlertEventSSLExpiring, domain.AlertEventAuditRegression:
+	case domain.AlertEventSSLExpiring, domain.AlertEventAuditRegression, domain.AlertEventDegraded:
 		color = 0xf59e0b
 	}
 

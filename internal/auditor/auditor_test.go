@@ -8,6 +8,7 @@ import (
 )
 
 func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
+	var srvURL string
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -17,8 +18,10 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html>
-<html>
+<html lang="pt-BR">
 <head>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<link rel="icon" href="/favicon.svg">
 	<title>Go Ping Go — Monitor de Uptime e SEO</title>
 	<meta name="description" content="Monitor leve e self-hosted de disponibilidade, seguranca e SEO tecnico em producao feito em Go.">
 	<link rel="canonical" href="https://example.com/ok">
@@ -26,8 +29,9 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 	<meta property="og:description" content="Monitor leve">
 	<meta property="og:image" content="/og.png">
 	<meta name="twitter:card" content="summary_large_image">
+	<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Go Ping Go"}</script>
 </head>
-<body>ok</body>
+<body><h1>Go Ping Go</h1></body>
 </html>`))
 	})
 	mux.HandleFunc("/broken", func(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +46,10 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 <body>oops</body>
 </html>`))
 	})
+	mux.HandleFunc("/blog/post-1", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`<html><head><title>Post 1</title></head><body>ok</body></html>`))
+	})
 	mux.HandleFunc("/og.png", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -52,11 +60,12 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 		_, _ = w.Write([]byte("User-agent: *\nAllow: /\n"))
 	})
 	mux.HandleFunc("/sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("<urlset></urlset>"))
+		_, _ = w.Write([]byte("<urlset><url><loc>" + srvURL + "/blog/post-1</loc></url></urlset>"))
 	})
 
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
+	srvURL = srv.URL
 
 	engine := NewEngine()
 
@@ -70,8 +79,11 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 	if good.SEOScore != 100 {
 		t.Fatalf("expected seo score 100, got %d (findings=%+v)", good.SEOScore, good.Findings)
 	}
-	if good.SEO.HasNoIndex {
-		t.Fatalf("expected HasNoIndex=false")
+	if good.SEO.HasNoIndex || good.SEO.HTMLLang != "pt-BR" || !good.SEO.HasViewport || !good.SEO.HasFavicon || good.SEO.H1Count != 1 || !good.SEO.HasJSONLD {
+		t.Fatalf("unexpected SEO fields: %+v", good.SEO)
+	}
+	if len(good.SEO.SitemapSample) != 1 || !good.SEO.SitemapSample[0].OK {
+		t.Fatalf("expected 1 OK sitemap sample, got %+v", good.SEO.SitemapSample)
 	}
 	if good.SEO.OGImageOK == nil || !*good.SEO.OGImageOK {
 		t.Fatalf("expected OGImageOK=true")
@@ -91,22 +103,13 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 		t.Fatalf("expected broken health score (%d) < good (%d)", bad.HealthScore, good.HealthScore)
 	}
 
-	regs := DetectRegressions(good, bad)
-	if len(regs) == 0 {
-		t.Fatalf("expected regressions to be detected")
+	diff := CompareReports(good, bad)
+	if diff.HealthDelta >= 0 || len(diff.AddedFindings) == 0 || len(diff.Regressions) == 0 {
+		t.Fatalf("expected negative health delta and added findings/regressions, got %+v", diff)
 	}
 
-	foundNoIndex := false
-	foundOG := false
-	for _, r := range regs {
-		if r.Code == "reg_noindex_added" {
-			foundNoIndex = true
-		}
-		if r.Code == "reg_og_image_broken" {
-			foundOG = true
-		}
-	}
-	if !foundNoIndex || !foundOG {
-		t.Fatalf("expected reg_noindex_added and reg_og_image_broken, got %+v", regs)
+	mixed, mixedFindings := detectMixedContent(true, `<img src="http://insecure.example.com/a.png">`)
+	if len(mixed) != 1 || len(mixedFindings) != 1 {
+		t.Fatalf("expected mixed content finding, got urls=%v findings=%v", mixed, mixedFindings)
 	}
 }

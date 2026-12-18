@@ -178,3 +178,54 @@ func TestDiscordSender_MultipartPDFAttachment(t *testing.T) {
 		t.Fatalf("unexpected multipart upload: ct=%q file=%q len=%d", gotContentType, gotFilename, len(gotFileBytes))
 	}
 }
+
+func TestDispatcher_ScopedRoutingAndMaintenanceSuppression(t *testing.T) {
+	var mu sync.Mutex
+	hits := map[string]int{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	cfgGlobal, _ := json.Marshal(map[string]any{"url": srv.URL + "/global"})
+	cfgTag, _ := json.Marshal(map[string]any{"url": srv.URL + "/prod"})
+	cfgOther, _ := json.Marshal(map[string]any{"url": srv.URL + "/other"})
+
+	repo := &stubAlertRepo{
+		channels: []domain.AlertChannel{
+			{ID: "c1", Name: "Global", Type: domain.AlertChannelWebhook, Config: cfgGlobal, Events: []domain.AlertEvent{domain.AlertEventDown}, IsActive: true},
+			{ID: "c2", Name: "ProdTag", Type: domain.AlertChannelWebhook, Config: cfgTag, Events: []domain.AlertEvent{domain.AlertEventDown}, Tags: []string{"prod"}, IsActive: true},
+			{ID: "c3", Name: "OtherTarget", Type: domain.AlertChannelWebhook, Config: cfgOther, Events: []domain.AlertEvent{domain.AlertEventDown}, TargetIDs: []string{"t-999"}, IsActive: true},
+		},
+	}
+
+	d := NewDispatcher(slog.New(slog.NewTextHandler(io.Discard, nil)), repo)
+	now := time.Now().UTC()
+
+	// Normal event should hit /global and /prod, NOT /other
+	d.handleEvent(context.Background(), domain.NotificationEvent{
+		Type:       domain.AlertEventDown,
+		Target:     domain.Target{ID: "t-1", Name: "API", Tags: []string{"prod"}},
+		Message:    "down",
+		OccurredAt: now,
+	})
+
+	// Maintenance event should hit NOTHING
+	future := now.Add(30 * time.Minute)
+	d.handleEvent(context.Background(), domain.NotificationEvent{
+		Type:       domain.AlertEventDown,
+		Target:     domain.Target{ID: "t-1", Name: "API", Tags: []string{"prod"}, MaintenanceUntil: &future},
+		Message:    "down during maint",
+		OccurredAt: now,
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if hits["/global"] != 1 || hits["/prod"] != 1 || hits["/other"] != 0 {
+		t.Fatalf("unexpected scoped delivery hits: %+v", hits)
+	}
+}

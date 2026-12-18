@@ -163,6 +163,14 @@ func (d *Dispatcher) SendDirect(ctx context.Context, channelIDs []string, event 
 }
 
 func (d *Dispatcher) handleEvent(ctx context.Context, event domain.NotificationEvent) {
+	if event.Target.IsInMaintenance(event.OccurredAt) {
+		d.logger.Info("suppressing alert during maintenance window",
+			"event", event.Type,
+			"target", event.Target.Name,
+		)
+		return
+	}
+
 	channels, err := d.channels.ListActiveForEvent(ctx, event.Type)
 	if err != nil {
 		d.logger.Error("list active alert channels failed", "event", event.Type, "error", err)
@@ -170,6 +178,9 @@ func (d *Dispatcher) handleEvent(ctx context.Context, event domain.NotificationE
 	}
 
 	for _, ch := range channels {
+		if !ch.MatchesTarget(event.Target) {
+			continue
+		}
 		sender, ok := d.senders[ch.Type]
 		if !ok {
 			continue

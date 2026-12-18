@@ -97,3 +97,39 @@ func DetectRegressions(prev, curr Report) []Regression {
 	}
 	return regs
 }
+
+// CompareReports builds a full visual diff between a baseline report and a newer report.
+func CompareReports(base, curr Report) ReportDiff {
+	baseCodes := make(map[string]Finding, len(base.Findings))
+	for _, f := range base.Findings {
+		baseCodes[f.Code] = f
+	}
+	currCodes := make(map[string]Finding, len(curr.Findings))
+	for _, f := range curr.Findings {
+		currCodes[f.Code] = f
+	}
+
+	added := make([]Finding, 0)
+	for _, f := range curr.Findings {
+		if _, ok := baseCodes[f.Code]; !ok {
+			added = append(added, f)
+		}
+	}
+
+	resolved := make([]Finding, 0)
+	for _, f := range base.Findings {
+		if _, ok := currCodes[f.Code]; !ok {
+			resolved = append(resolved, f)
+		}
+	}
+
+	return ReportDiff{
+		HealthDelta:      int(curr.HealthScore) - int(base.HealthScore),
+		NetworkDelta:     int(curr.NetworkScore) - int(base.NetworkScore),
+		SecurityDelta:    int(curr.SecurityScore) - int(base.SecurityScore),
+		SEODelta:         int(curr.SEOScore) - int(base.SEOScore),
+		AddedFindings:    added,
+		ResolvedFindings: resolved,
+		Regressions:      DetectRegressions(base, curr),
+	}
+}

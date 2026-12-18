@@ -94,6 +94,7 @@ func (r *CheckRepo) SummaryByTarget(ctx context.Context, targetID string, since 
 		SELECT
 			COUNT(*)::INT AS total_checks,
 			COUNT(*) FILTER (WHERE status = 'up')::INT AS up_checks,
+			COUNT(*) FILTER (WHERE status = 'degraded')::INT AS degraded_checks,
 			COUNT(*) FILTER (WHERE status = 'down')::INT AS down_checks,
 			AVG(ttfb_ms)::FLOAT8 AS avg_ttfb_ms,
 			AVG(total_ms)::FLOAT8 AS avg_total_ms,
@@ -104,6 +105,7 @@ func (r *CheckRepo) SummaryByTarget(ctx context.Context, targetID string, since 
 	`, targetID, since).Scan(
 		&summary.TotalChecks,
 		&summary.UpChecks,
+		&summary.DegradedChecks,
 		&summary.DownChecks,
 		&summary.AvgTTFBMS,
 		&summary.AvgTotalMS,
@@ -114,11 +116,75 @@ func (r *CheckRepo) SummaryByTarget(ctx context.Context, targetID string, since 
 	}
 
 	if summary.TotalChecks > 0 {
-		pct := (float64(summary.UpChecks) / float64(summary.TotalChecks)) * 100
+		operational := summary.UpChecks + summary.DegradedChecks
+		pct := (float64(operational) / float64(summary.TotalChecks)) * 100
 		summary.UptimePercent = math.Round(pct*100) / 100
 	}
 
 	return summary, nil
+}
+
+// DailyHistoryByTarget returns one aggregated point per UTC day over the last `days` days (oldest first).
+func (r *CheckRepo) DailyHistoryByTarget(ctx context.Context, targetID string, days int) ([]domain.DailyUptimePoint, error) {
+	if days <= 0 || days > 90 {
+		days = 30
+	}
+
+	nowUTC := time.Now().UTC()
+	startDay := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -(days - 1))
+
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			TO_CHAR(date_trunc('day', checked_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day_str,
+			COUNT(*)::INT AS total_checks,
+			COUNT(*) FILTER (WHERE status = 'up')::INT AS up_checks,
+			COUNT(*) FILTER (WHERE status = 'degraded')::INT AS degraded_checks,
+			COUNT(*) FILTER (WHERE status = 'down')::INT AS down_checks,
+			AVG(total_ms)::FLOAT8 AS avg_total_ms
+		FROM checks
+		WHERE target_id = $1
+		  AND checked_at >= $2
+		GROUP BY 1
+		ORDER BY 1 ASC
+	`, targetID, startDay)
+	if err != nil {
+		return nil, mapPGError(err)
+	}
+	defer rows.Close()
+
+	byDay := make(map[string]domain.DailyUptimePoint, days)
+	for rows.Next() {
+		var pt domain.DailyUptimePoint
+		if err := rows.Scan(
+			&pt.Date,
+			&pt.TotalChecks,
+			&pt.UpChecks,
+			&pt.DegradedChecks,
+			&pt.DownChecks,
+			&pt.AvgTotalMS,
+		); err != nil {
+			return nil, err
+		}
+		if pt.TotalChecks > 0 {
+			pct := math.Round((float64(pt.UpChecks+pt.DegradedChecks)/float64(pt.TotalChecks))*10000) / 100
+			pt.UptimePercent = &pct
+		}
+		byDay[pt.Date] = pt
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	points := make([]domain.DailyUptimePoint, 0, days)
+	for i := 0; i < days; i++ {
+		d := startDay.AddDate(0, 0, i).Format("2006-01-02")
+		if pt, ok := byDay[d]; ok {
+			points = append(points, pt)
+		} else {
+			points = append(points, domain.DailyUptimePoint{Date: d})
+		}
+	}
+	return points, nil
 }
 
 func (r *CheckRepo) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {

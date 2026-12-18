@@ -11,16 +11,32 @@ const (
 	TargetStatusDegraded TargetStatus = "degraded"
 )
 
-// Target represents a monitored website, API, or HTTP service.
+type TargetType string
+
+const (
+	TargetTypeHTTP      TargetType = "http"
+	TargetTypeTCP       TargetType = "tcp"
+	TargetTypeDNS       TargetType = "dns"
+	TargetTypeHeartbeat TargetType = "heartbeat"
+)
+
+// Target represents a monitored website, API, TCP port, DNS record, or heartbeat cron job.
 type Target struct {
 	ID                 string            `json:"id"`
 	Name               string            `json:"name"`
 	URL                string            `json:"url"`
 	Slug               *string           `json:"slug,omitempty"`
+	TargetType         TargetType        `json:"target_type"`
 	Method             string            `json:"method"`
 	ExpectedStatus     int               `json:"expected_status"`
 	Headers            map[string]string `json:"headers"`
 	TimeoutMS          int               `json:"timeout_ms"`
+	DegradedMS         int               `json:"degraded_ms"`
+	Keyword            *string           `json:"keyword,omitempty"`
+	KeywordShouldExist bool              `json:"keyword_should_exist"`
+	HeartbeatToken     *string           `json:"heartbeat_token,omitempty"`
+	Tags               []string          `json:"tags"`
+	MaintenanceUntil   *time.Time        `json:"maintenance_until,omitempty"`
 	CheckIntervalSec   int               `json:"check_interval_sec"`
 	RetryCount         int               `json:"retry_count"`
 	RetryDelaySec      int               `json:"retry_delay_sec"`
@@ -41,4 +57,12 @@ type Target struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// IsInMaintenance reports whether the target is currently inside a maintenance window.
+func (t Target) IsInMaintenance(now time.Time) bool {
+	if t.MaintenanceUntil == nil {
+		return false
+	}
+	return t.MaintenanceUntil.After(now)
 }

@@ -31,6 +31,8 @@ type Dependencies struct {
 	AlertChannels     domain.AlertChannelRepository
 	AlertTester       AlertTester
 	DirectAlertSender DirectAlertSender
+	Publisher         domain.EventPublisher
+	MCPHandler        http.Handler
 }
 
 // Server exposes the Go Ping Go HTTP API using stdlib net/http.
@@ -46,6 +48,8 @@ type Server struct {
 	alertChannels     domain.AlertChannelRepository
 	alertTester       AlertTester
 	directAlertSender DirectAlertSender
+	publisher         domain.EventPublisher
+	mcpHandler        http.Handler
 	mux               *http.ServeMux
 }
 
@@ -62,6 +66,8 @@ func NewServer(deps Dependencies) *Server {
 		alertChannels:     deps.AlertChannels,
 		alertTester:       deps.AlertTester,
 		directAlertSender: deps.DirectAlertSender,
+		publisher:         deps.Publisher,
+		mcpHandler:        deps.MCPHandler,
 		mux:               http.NewServeMux(),
 	}
 	s.routes()
@@ -76,7 +82,17 @@ func (s *Server) routes() {
 	// Public routes & embedded UI
 	web.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /health", s.handleHealth)
+	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
 	s.mux.HandleFunc("GET /status", s.handlePublicStatus)
+	s.mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusBySlug)
+	s.mux.HandleFunc("GET /badge/{slug}", s.handlePublicBadge)
+	s.mux.HandleFunc("GET /heartbeat/{token}", s.handleHeartbeatPing)
+	s.mux.HandleFunc("POST /heartbeat/{token}", s.handleHeartbeatPing)
+
+	// Protected native MCP Server (Streamable HTTP JSON-RPC 2.0)
+	if s.mcpHandler != nil {
+		s.mux.Handle("POST /mcp", s.apiKeyAuth(s.mcpHandler))
+	}
 
 	// Protected API v1 routes
 	apiMux := http.NewServeMux()
@@ -90,11 +106,13 @@ func (s *Server) routes() {
 	apiMux.HandleFunc("DELETE /api/v1/targets/{id}", s.handleDeleteTarget)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/checks", s.handleListTargetChecks)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/uptime", s.handleTargetUptime)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}/daily-uptime", s.handleTargetDailyUptime)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/incidents", s.handleListTargetIncidents)
 	apiMux.HandleFunc("GET /api/v1/incidents", s.handleListIncidents)
 	apiMux.HandleFunc("POST /api/v1/targets/{id}/audits", s.handleTriggerAudit)
 	apiMux.HandleFunc("GET /api/v1/targets/{id}/audits", s.handleListTargetAudits)
 	apiMux.HandleFunc("GET /api/v1/audits/{id}", s.handleGetAudit)
+	apiMux.HandleFunc("GET /api/v1/audits/{id}/diff", s.handleAuditDiff)
 	apiMux.HandleFunc("GET /api/v1/audits/{id}/pdf", s.handleAuditPDF)
 	apiMux.HandleFunc("POST /api/v1/audits/{id}/notify", s.handleNotifyAudit)
 	apiMux.HandleFunc("GET /api/v1/alert-channels", s.handleListAlertChannels)

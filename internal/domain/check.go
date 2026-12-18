@@ -14,3 +14,14 @@ type Check struct {
 	ErrorMessage *string      `json:"error_message,omitempty"`
 	CheckedAt    time.Time    `json:"checked_at"`
 }
+
+// DailyUptimePoint aggregates check results for a single UTC calendar day.
+type DailyUptimePoint struct {
+	Date           string   `json:"date"` // YYYY-MM-DD
+	TotalChecks    int      `json:"total_checks"`
+	UpChecks       int      `json:"up_checks"`
+	DegradedChecks int      `json:"degraded_checks"`
+	DownChecks     int      `json:"down_checks"`
+	UptimePercent  *float64 `json:"uptime_percent,omitempty"`
+	AvgTotalMS     *float64 `json:"avg_total_ms,omitempty"`
+}

@@ -16,11 +16,13 @@ type AlertTester interface {
 }
 
 type alertChannelPayload struct {
-	Name     string              `json:"name"`
-	Type     string              `json:"type"`
-	Config   json.RawMessage     `json:"config"`
-	Events   []domain.AlertEvent `json:"events"`
-	IsActive *bool               `json:"is_active"`
+	Name      string              `json:"name"`
+	Type      string              `json:"type"`
+	Config    json.RawMessage     `json:"config"`
+	Events    []domain.AlertEvent `json:"events"`
+	TargetIDs []string            `json:"target_ids"`
+	Tags      []string            `json:"tags"`
+	IsActive  *bool               `json:"is_active"`
 }
 
 func (p alertChannelPayload) validate() (domain.AlertChannelInput, error) {
@@ -45,13 +47,14 @@ func (p alertChannelPayload) validate() (domain.AlertChannelInput, error) {
 		events = []domain.AlertEvent{
 			domain.AlertEventDown,
 			domain.AlertEventRecovery,
+			domain.AlertEventDegraded,
 			domain.AlertEventSSLExpiring,
 			domain.AlertEventAuditRegression,
 		}
 	}
 	for _, ev := range events {
 		switch ev {
-		case domain.AlertEventDown, domain.AlertEventRecovery, domain.AlertEventSSLExpiring, domain.AlertEventAuditRegression:
+		case domain.AlertEventDown, domain.AlertEventRecovery, domain.AlertEventDegraded, domain.AlertEventSSLExpiring, domain.AlertEventAuditRegression:
 		default:
 			return domain.AlertChannelInput{}, fmt.Errorf("unsupported event %q", ev)
 		}
@@ -62,12 +65,21 @@ func (p alertChannelPayload) validate() (domain.AlertChannelInput, error) {
 		isActive = *p.IsActive
 	}
 
+	targetIDs := make([]string, 0, len(p.TargetIDs))
+	for _, id := range p.TargetIDs {
+		if s := strings.TrimSpace(id); s != "" {
+			targetIDs = append(targetIDs, s)
+		}
+	}
+
 	return domain.AlertChannelInput{
-		Name:     name,
-		Type:     chType,
-		Config:   p.Config,
-		Events:   events,
-		IsActive: isActive,
+		Name:      name,
+		Type:      chType,
+		Config:    p.Config,
+		Events:    events,
+		TargetIDs: targetIDs,
+		Tags:      normalizeTags(p.Tags),
+		IsActive:  isActive,
 	}, nil
 }
 

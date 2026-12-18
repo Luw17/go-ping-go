@@ -9,6 +9,10 @@ import (
 	"github.com/Luw17/go-ping-go/internal/domain"
 )
 
+const alertChannelColumns = `
+	id, name, type, config, events, target_ids, tags, is_active, last_error, last_sent_at, created_at, updated_at
+`
+
 type AlertChannelRepo struct {
 	pool *pgxpool.Pool
 }
@@ -23,12 +27,21 @@ func (r *AlertChannelRepo) Create(ctx context.Context, in domain.AlertChannelInp
 		cfg = []byte("{}")
 	}
 	events := alertEventsToStrings(in.Events)
+	targetIDs := in.TargetIDs
+	if targetIDs == nil {
+		targetIDs = []string{}
+	}
+	tags := in.Tags
+	if tags == nil {
+		tags = []string{}
+	}
 
 	ch, err := scanAlertChannel(r.pool.QueryRow(ctx, `
-		INSERT INTO alert_channels (name, type, config, events, is_active)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, name, type, config, events, is_active, last_error, last_sent_at, created_at, updated_at
-	`, in.Name, string(in.Type), cfg, events, in.IsActive))
+		INSERT INTO alert_channels (name, type, config, events, target_ids, tags, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING `+alertChannelColumns,
+		in.Name, string(in.Type), cfg, events, targetIDs, tags, in.IsActive,
+	))
 	if err != nil {
 		return domain.AlertChannel{}, mapPGError(err)
 	}
@@ -37,7 +50,7 @@ func (r *AlertChannelRepo) Create(ctx context.Context, in domain.AlertChannelInp
 
 func (r *AlertChannelRepo) GetByID(ctx context.Context, id string) (domain.AlertChannel, error) {
 	ch, err := scanAlertChannel(r.pool.QueryRow(ctx, `
-		SELECT id, name, type, config, events, is_active, last_error, last_sent_at, created_at, updated_at
+		SELECT `+alertChannelColumns+`
 		FROM alert_channels
 		WHERE id = $1
 	`, id))
@@ -49,7 +62,7 @@ func (r *AlertChannelRepo) GetByID(ctx context.Context, id string) (domain.Alert
 
 func (r *AlertChannelRepo) List(ctx context.Context) ([]domain.AlertChannel, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, name, type, config, events, is_active, last_error, last_sent_at, created_at, updated_at
+		SELECT `+alertChannelColumns+`
 		FROM alert_channels
 		ORDER BY created_at DESC
 	`)
@@ -74,7 +87,7 @@ func (r *AlertChannelRepo) List(ctx context.Context) ([]domain.AlertChannel, err
 
 func (r *AlertChannelRepo) ListActiveForEvent(ctx context.Context, event domain.AlertEvent) ([]domain.AlertChannel, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, name, type, config, events, is_active, last_error, last_sent_at, created_at, updated_at
+		SELECT `+alertChannelColumns+`
 		FROM alert_channels
 		WHERE is_active = TRUE
 		  AND $1 = ANY(events)
@@ -104,6 +117,14 @@ func (r *AlertChannelRepo) Update(ctx context.Context, id string, in domain.Aler
 		cfg = []byte("{}")
 	}
 	events := alertEventsToStrings(in.Events)
+	targetIDs := in.TargetIDs
+	if targetIDs == nil {
+		targetIDs = []string{}
+	}
+	tags := in.Tags
+	if tags == nil {
+		tags = []string{}
+	}
 
 	ch, err := scanAlertChannel(r.pool.QueryRow(ctx, `
 		UPDATE alert_channels
@@ -112,11 +133,14 @@ func (r *AlertChannelRepo) Update(ctx context.Context, id string, in domain.Aler
 			type = $3,
 			config = $4,
 			events = $5,
-			is_active = $6,
+			target_ids = $6,
+			tags = $7,
+			is_active = $8,
 			updated_at = NOW()
 		WHERE id = $1
-		RETURNING id, name, type, config, events, is_active, last_error, last_sent_at, created_at, updated_at
-	`, id, in.Name, string(in.Type), cfg, events, in.IsActive))
+		RETURNING `+alertChannelColumns,
+		id, in.Name, string(in.Type), cfg, events, targetIDs, tags, in.IsActive,
+	))
 	if err != nil {
 		return domain.AlertChannel{}, mapPGError(err)
 	}
@@ -147,8 +171,10 @@ func scanAlertChannel(row rowScanner) (domain.AlertChannel, error) {
 	var ch domain.AlertChannel
 	var chType string
 	var events []string
+	var targetIDs []string
+	var tags []string
 	err := row.Scan(
-		&ch.ID, &ch.Name, &chType, &ch.Config, &events, &ch.IsActive,
+		&ch.ID, &ch.Name, &chType, &ch.Config, &events, &targetIDs, &tags, &ch.IsActive,
 		&ch.LastError, &ch.LastSentAt, &ch.CreatedAt, &ch.UpdatedAt,
 	)
 	if err != nil {
@@ -159,6 +185,14 @@ func scanAlertChannel(row rowScanner) (domain.AlertChannel, error) {
 	for _, ev := range events {
 		ch.Events = append(ch.Events, domain.AlertEvent(ev))
 	}
+	if targetIDs == nil {
+		targetIDs = []string{}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	ch.TargetIDs = targetIDs
+	ch.Tags = tags
 	return ch, nil
 }
 

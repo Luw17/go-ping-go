@@ -34,6 +34,17 @@ type Regression struct {
 	Message  string   `json:"message"`
 }
 
+// ReportDiff summarizes score changes, added/resolved findings, and regressions between two audits.
+type ReportDiff struct {
+	HealthDelta      int          `json:"health_delta"`
+	NetworkDelta     int          `json:"network_delta"`
+	SecurityDelta    int          `json:"security_delta"`
+	SEODelta         int          `json:"seo_delta"`
+	AddedFindings    []Finding    `json:"added_findings"`
+	ResolvedFindings []Finding    `json:"resolved_findings"`
+	Regressions      []Regression `json:"regressions"`
+}
+
 type RedirectHop struct {
 	URL        string `json:"url"`
 	StatusCode int    `json:"status_code"`
@@ -41,16 +52,16 @@ type RedirectHop struct {
 }
 
 type NetworkReport struct {
-	InitialURL        string        `json:"initial_url"`
-	FinalURL          string        `json:"final_url"`
-	StatusCode        int           `json:"status_code"`
-	UsesHTTPS         bool          `json:"uses_https"`
-	Redirects         []RedirectHop `json:"redirects"`
-	TotalMS           int           `json:"total_ms"`
-	TLSVersion        string        `json:"tls_version,omitempty"`
-	TLSIssuer         string        `json:"tls_issuer,omitempty"`
-	TLSExpiresAt      *time.Time    `json:"tls_expires_at,omitempty"`
-	TLSDaysRemaining  *int          `json:"tls_days_remaining,omitempty"`
+	InitialURL       string        `json:"initial_url"`
+	FinalURL         string        `json:"final_url"`
+	StatusCode       int           `json:"status_code"`
+	UsesHTTPS        bool          `json:"uses_https"`
+	Redirects        []RedirectHop `json:"redirects"`
+	TotalMS          int           `json:"total_ms"`
+	TLSVersion       string        `json:"tls_version,omitempty"`
+	TLSIssuer        string        `json:"tls_issuer,omitempty"`
+	TLSExpiresAt     *time.Time    `json:"tls_expires_at,omitempty"`
+	TLSDaysRemaining *int          `json:"tls_days_remaining,omitempty"`
 }
 
 type SecurityReport struct {
@@ -64,6 +75,15 @@ type SecurityReport struct {
 	PoweredByHeader     string   `json:"powered_by_header,omitempty"`
 	MissingHeaders      []string `json:"missing_headers"`
 	ExposedHeaders      []string `json:"exposed_headers"`
+	MixedContentCount   int      `json:"mixed_content_count"`
+	MixedContentURLs    []string `json:"mixed_content_urls,omitempty"`
+}
+
+type SitemapSampleResult struct {
+	URL        string `json:"url"`
+	StatusCode int    `json:"status_code"`
+	OK         bool   `json:"ok"`
+	HasNoIndex bool   `json:"has_noindex"`
 }
 
 type SEOReport struct {
@@ -76,6 +96,14 @@ type SEOReport struct {
 	XRobotsTag        string `json:"x_robots_tag,omitempty"`
 	HasNoIndex        bool   `json:"has_noindex"`
 
+	HTMLLang    string   `json:"html_lang,omitempty"`
+	HasViewport bool     `json:"has_viewport"`
+	HasFavicon  bool     `json:"has_favicon"`
+	H1Count     int      `json:"h1_count"`
+	H1Text      string   `json:"h1_text,omitempty"`
+	HasJSONLD   bool     `json:"has_json_ld"`
+	JSONLDTypes []string `json:"json_ld_types,omitempty"`
+
 	OGTitle       string `json:"og_title,omitempty"`
 	OGDescription string `json:"og_description,omitempty"`
 	OGImage       string `json:"og_image,omitempty"`
@@ -87,9 +115,10 @@ type SEOReport struct {
 	TwitterTitle string `json:"twitter_title,omitempty"`
 	TwitterImage string `json:"twitter_image,omitempty"`
 
-	RobotsTxtFound     bool `json:"robots_txt_found"`
-	RobotsTxtBlocksAll bool `json:"robots_txt_blocks_all"`
-	SitemapXMLFound    bool `json:"sitemap_xml_found"`
+	RobotsTxtFound     bool                  `json:"robots_txt_found"`
+	RobotsTxtBlocksAll bool                  `json:"robots_txt_blocks_all"`
+	SitemapXMLFound    bool                  `json:"sitemap_xml_found"`
+	SitemapSample      []SitemapSampleResult `json:"sitemap_sample,omitempty"`
 }
 
 // Report is the full structured JSONB payload stored for an audit.

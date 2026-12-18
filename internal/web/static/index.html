@@ -39,7 +39,6 @@
       background: var(--panel);
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     input, select, textarea {
       background: var(--bg);
@@ -54,9 +53,9 @@
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 8px 14px;
+      padding: 7px 12px;
       font-weight: 600;
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
@@ -66,10 +65,10 @@
     button.secondary, .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
     button.danger { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
-    main { max-width: 1180px; margin: 24px auto; padding: 0 20px 60px; }
+    main { max-width: 1220px; margin: 24px auto; padding: 0 20px 60px; }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 14px;
       margin-bottom: 22px;
     }
@@ -81,14 +80,14 @@
     }
     .kpi-label { color: var(--muted); font-size: 0.82rem; }
     .kpi-val { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
     .tab { background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
     .tab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      overflow: hidden;
+      overflow-x: auto;
       margin-bottom: 18px;
     }
     .card-header {
@@ -98,15 +97,15 @@
       padding: 14px 18px;
       border-bottom: 1px solid var(--border);
     }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
     tr:last-child td { border-bottom: none; }
     .pill {
       display: inline-block;
-      padding: 2px 9px;
+      padding: 2px 8px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.73rem;
       font-weight: 700;
       text-transform: uppercase;
     }
@@ -114,8 +113,19 @@
     .pill.down, .pill.open, .pill.critical { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
     .pill.unknown, .pill.info { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
     .pill.warning, .pill.degraded { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
-    .muted { color: var(--muted); font-size: 0.84rem; }
-    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill.maint { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 5px; }
     .hidden { display: none !important; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
@@ -126,14 +136,16 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       width: 100%;
-      max-width: 680px;
-      max-height: 85vh;
+      max-width: 760px;
+      max-height: 88vh;
       overflow-y: auto;
       padding: 20px;
     }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
     .form-grid .full { grid-column: 1 / -1; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; color: var(--muted); }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+    .check-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+    .check-row label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
     .banner {
       padding: 12px 16px;
       border-radius: 10px;
@@ -142,13 +154,21 @@
       border: 1px solid rgba(239, 68, 68, 0.35);
       color: #fecaca;
     }
+    .uptime-bars { display: flex; gap: 3px; height: 28px; align-items: stretch; margin: 8px 0; }
+    .uptime-bar { flex: 1; border-radius: 3px; background: #243254; cursor: default; }
+    .uptime-bar.ok { background: var(--green); }
+    .uptime-bar.warn { background: var(--yellow); }
+    .uptime-bar.bad { background: var(--red); }
+    .box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+    .delta-pos { color: #86efac; font-weight: 700; }
+    .delta-neg { color: #fca5a5; font-weight: 700; }
     pre {
       background: var(--bg);
       border: 1px solid var(--border);
       padding: 12px;
       border-radius: 8px;
       overflow-x: auto;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
   </style>
 </head>
@@ -157,6 +177,7 @@
     <div class="brand"><img src="/logo.svg" alt="Go Ping Go" height="32" style="display:block" /></div>
     <div class="toolbar">
       <a class="btn secondary" href="/status-page" target="_blank">Status Page</a>
+      <a class="btn secondary" href="/metrics" target="_blank">Metrics</a>
       <span id="authStatus" class="pill unknown" title="Protege criação/edição de alvos e canais na VPS">Desconectado</span>
       <input id="apiKeyInput" type="password" placeholder="Chave de acesso (GOPINGGO_API_KEY)" />
       <button id="connectBtn" class="secondary" onclick="saveKey()">Conectar</button>
@@ -170,6 +191,7 @@
     <section class="kpis">
       <div class="kpi"><div class="kpi-label">Alvos Monitorados</div><div id="kpiTotal" class="kpi-val">-</div></div>
       <div class="kpi"><div class="kpi-label">Online (UP)</div><div id="kpiUp" class="kpi-val" style="color:var(--green)">-</div></div>
+      <div class="kpi"><div class="kpi-label">Degradado</div><div id="kpiDegraded" class="kpi-val" style="color:var(--yellow)">-</div></div>
       <div class="kpi"><div class="kpi-label">Offline (DOWN)</div><div id="kpiDown" class="kpi-val" style="color:var(--red)">-</div></div>
       <div class="kpi"><div class="kpi-label">Health Score Médio</div><div id="kpiScore" class="kpi-val">-</div></div>
       <div class="kpi"><div class="kpi-label">Incidentes Abertos</div><div id="kpiIncidents" class="kpi-val">-</div></div>
@@ -211,7 +233,7 @@
       <div class="card-header"><strong>Incidentes Recentes</strong></div>
       <table>
         <thead>
-          <tr><th>Status</th><th>Target ID</th><th>Causa</th><th>Início</th><th>Duração</th></tr>
+          <tr><th>Status</th><th>Alvo</th><th>Causa</th><th>Início</th><th>Duração</th></tr>
         </thead>
         <tbody id="incidentsBody"></tbody>
       </table>
@@ -224,28 +246,71 @@
       </div>
       <table>
         <thead>
-          <tr><th>Nome</th><th>Tipo</th><th>Eventos</th><th>Último Envio</th><th>Ações</th></tr>
+          <tr><th>Nome</th><th>Tipo</th><th>Escopo / Eventos</th><th>Último Envio</th><th>Ações</th></tr>
         </thead>
         <tbody id="alertsBody"></tbody>
       </table>
     </section>
   </main>
 
-  <!-- Modal Novo Alvo -->
+  <!-- Modal Criar / Editar Alvo -->
   <div id="targetModal" class="modal-backdrop hidden">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Novo Alvo</strong>
+        <strong id="targetModalTitle">Novo Alvo</strong>
         <button class="secondary" onclick="closeModal('targetModal')">Fechar</button>
       </div>
-      <form id="targetForm" class="form-grid" onsubmit="createTarget(event)">
-        <label class="full">Nome<input name="name" required placeholder="Ex.: Meu Blog" /></label>
-        <label class="full">URL<input name="url" type="url" required placeholder="https://luw17.online" /></label>
+      <form id="targetForm" class="form-grid" onsubmit="saveTarget(event)">
+        <input type="hidden" name="id" />
+        <label>Nome<input name="name" required placeholder="Ex.: Meu Blog" /></label>
+        <label>Tipo de Check
+          <select name="target_type" onchange="updateTargetTypeHint(this.value)">
+            <option value="http">HTTP / HTTPS</option>
+            <option value="tcp">TCP (host:porta)</option>
+            <option value="dns">DNS (hostname)</option>
+            <option value="heartbeat">Heartbeat (Cron / Dead Man's Switch)</option>
+          </select>
+        </label>
+        <label class="full"><span id="targetUrlLabel">URL</span><input name="url" placeholder="https://luw17.online" /></label>
+        <label>Slug (Status Page / Badge)<input name="slug" placeholder="ex.: meu-blog" /></label>
+        <label>Tags (separadas por vírgula)<input name="tags" placeholder="prod, blog, vps" /></label>
+        <label>Método HTTP
+          <select name="method">
+            <option value="GET">GET</option>
+            <option value="HEAD">HEAD</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+        </label>
+        <label>Status HTTP Esperado<input name="expected_status" type="number" value="200" /></label>
         <label>Intervalo (seg)<input name="check_interval_sec" type="number" value="60" min="10" /></label>
-        <label>Status Esperado<input name="expected_status" type="number" value="200" /></label>
+        <label>Timeout (ms)<input name="timeout_ms" type="number" value="10000" min="500" max="60000" /></label>
+        <label>Threshold Degradado (ms, 0=off)<input name="degraded_ms" type="number" value="0" min="0" /></label>
         <label>Retries<input name="retry_count" type="number" value="2" min="0" max="5" /></label>
+        <label>Palavra-chave / /regex/ no body<input name="keyword" placeholder="Opcional: ex. OK ou /status:up/" /></label>
+        <label>Regra da Palavra-chave
+          <select name="keyword_should_exist">
+            <option value="true">Deve existir</option>
+            <option value="false">NÃO deve existir</option>
+          </select>
+        </label>
+        <label>Auditoria Automática (HTTP)
+          <select name="audit_enabled">
+            <option value="true">Ativada</option>
+            <option value="false">Desativada</option>
+          </select>
+        </label>
+        <label>Intervalo Auditoria (horas)<input name="audit_interval_hours" type="number" value="24" min="1" /></label>
         <label>Público na Status Page
           <select name="is_public"><option value="false">Não</option><option value="true">Sim</option></select>
+        </label>
+        <label>Ativo
+          <select name="is_active"><option value="true">Sim</option><option value="false">Pausado</option></select>
+        </label>
+        <label class="full">Janela de Manutenção até (UTC/local, opcional)<input name="maintenance_until" type="datetime-local" /></label>
+        <label class="full">Headers Customizados (JSON opcional)
+          <textarea name="headers" rows="2" placeholder='{"Authorization": "Bearer ..."}'>{}</textarea>
         </label>
         <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
           <button type="button" class="secondary" onclick="closeModal('targetModal')">Cancelar</button>
@@ -255,14 +320,15 @@
     </div>
   </div>
 
-  <!-- Modal Novo Canal -->
+  <!-- Modal Criar / Editar Canal -->
   <div id="alertModal" class="modal-backdrop hidden">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Novo Canal de Alerta</strong>
+        <strong id="alertModalTitle">Novo Canal de Alerta</strong>
         <button class="secondary" onclick="closeModal('alertModal')">Fechar</button>
       </div>
-      <form id="alertForm" class="form-grid" onsubmit="createAlertChannel(event)">
+      <form id="alertForm" class="form-grid" onsubmit="saveAlertChannel(event)">
+        <input type="hidden" name="id" />
         <label>Nome<input name="name" required placeholder="Ex.: Discord Ops" /></label>
         <label>Tipo
           <select name="type" onchange="updateAlertConfigHint(this.value)">
@@ -275,9 +341,27 @@
         <label class="full">Config (JSON)
           <textarea id="alertConfigInput" name="config" rows="4" required>{"url": "https://webhook.site/..."}</textarea>
         </label>
+        <div class="full">
+          <div class="muted">Eventos</div>
+          <div class="check-row" id="alertEventsBox">
+            <label><input type="checkbox" class="alert-ev-cb" value="down" checked /> down</label>
+            <label><input type="checkbox" class="alert-ev-cb" value="recovery" checked /> recovery</label>
+            <label><input type="checkbox" class="alert-ev-cb" value="degraded" checked /> degraded</label>
+            <label><input type="checkbox" class="alert-ev-cb" value="ssl_expiring" checked /> ssl_expiring</label>
+            <label><input type="checkbox" class="alert-ev-cb" value="audit_regression" checked /> audit_regression</label>
+          </div>
+        </div>
+        <label>Filtrar por Tags (opcional, vazio = global)<input name="tags" placeholder="prod, cliente-a" /></label>
+        <label>Ativo
+          <select name="is_active"><option value="true">Sim</option><option value="false">Desativado</option></select>
+        </label>
+        <div class="full">
+          <div class="muted">Filtrar por Alvos específicos (opcional, vazio = global ou por tags)</div>
+          <div id="alertTargetsBox" class="check-row"></div>
+        </div>
         <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
           <button type="button" class="secondary" onclick="closeModal('alertModal')">Cancelar</button>
-          <button type="submit">Criar Canal</button>
+          <button type="submit">Salvar Canal</button>
         </div>
       </form>
     </div>
@@ -297,6 +381,7 @@
   <script>
     const keyInput = document.getElementById('apiKeyInput');
     keyInput.value = localStorage.getItem('gopinggo_api_key') || '';
+    let cachedTargets = [];
     let cachedAlertChannels = [];
 
     function saveKey() {
@@ -333,6 +418,10 @@
       return `<span class="pill ${cls}">${score}/100</span>`;
     }
 
+    function isInMaint(t) {
+      return t.maintenance_until && new Date(t.maintenance_until).getTime() > Date.now();
+    }
+
     async function refreshAll(manual = false) {
       const btn = document.getElementById('refreshBtn');
       const authBadge = document.getElementById('authStatus');
@@ -351,6 +440,7 @@
         const targets = tRes.data || [];
         const incidents = iRes.data || [];
         const alerts = aRes.data || [];
+        cachedTargets = targets;
         cachedAlertChannels = alerts;
 
         if (authBadge) {
@@ -360,6 +450,7 @@
 
         document.getElementById('kpiTotal').textContent = targets.length;
         document.getElementById('kpiUp').textContent = targets.filter(t => t.current_status === 'up').length;
+        document.getElementById('kpiDegraded').textContent = targets.filter(t => t.current_status === 'degraded').length;
         document.getElementById('kpiDown').textContent = targets.filter(t => t.current_status === 'down').length;
         const scored = targets.filter(t => t.last_audit_score !== null && t.last_audit_score !== undefined);
         document.getElementById('kpiScore').textContent = scored.length
@@ -398,25 +489,33 @@
         tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhum alvo cadastrado. Clique em "+ Novo Alvo".</td></tr>';
         return;
       }
-      tbody.innerHTML = targets.map(t => `
+      tbody.innerHTML = targets.map(t => {
+        const tagsHtml = (t.tags || []).map(tg => `<span class="tag">#${escapeHtml(tg)}</span>`).join('');
+        const typePill = `<span class="pill info">${escapeHtml(t.target_type || 'http')}</span>`;
+        const maintPill = isInMaint(t) ? ' <span class="pill maint">manutenção</span>' : '';
+        const pausedPill = !t.is_active ? ' <span class="pill unknown">pausado</span>' : '';
+        return `
         <tr>
           <td>
-            <strong>${escapeHtml(t.name)}</strong><br/>
+            <strong>${escapeHtml(t.name)}</strong> ${typePill}${maintPill}${pausedPill}<br/>
             <span class="muted">${escapeHtml(t.url)}</span>
+            ${tagsHtml ? '<div style="margin-top:3px">' + tagsHtml + '</div>' : ''}
           </td>
           <td><span class="pill ${t.current_status}">${t.current_status}</span></td>
-          <td>${scoreBadge(t.last_audit_score)}</td>
+          <td>${(t.target_type || 'http') === 'http' ? scoreBadge(t.last_audit_score) : '<span class="muted">-</span>'}</td>
           <td class="muted">${t.ssl_expires_at ? new Date(t.ssl_expires_at).toLocaleDateString('pt-BR') : '-'}</td>
           <td class="muted">${fmtDate(t.last_checked_at)}</td>
           <td>
             <div class="actions">
-              <button class="secondary" onclick="runAudit('${t.id}', '${escapeHtml(t.name)}')">Auditar</button>
-              <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeHtml(t.name)}')">Detalhes</button>
+              ${(t.target_type || 'http') === 'http' ? `<button class="secondary" onclick="runAudit('${t.id}', '${escapeJs(t.name)}')">Auditar</button>` : ''}
+              <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeJs(t.name)}')">Detalhes</button>
+              <button class="secondary" onclick="editTarget('${t.id}')">Editar</button>
+              <button class="secondary" onclick="toggleTargetActive('${t.id}')">${t.is_active ? 'Pausar' : 'Ativar'}</button>
               <button class="danger" onclick="deleteTarget('${t.id}')">Excluir</button>
             </div>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 
     function renderIncidents(incidents) {
@@ -428,7 +527,7 @@
       tbody.innerHTML = incidents.map(i => `
         <tr>
           <td><span class="pill ${i.status}">${i.status}</span></td>
-          <td class="muted">${i.target_id.slice(0, 8)}…</td>
+          <td><strong>${escapeHtml(i.target_name || (i.target_id || '').slice(0, 8) + '…')}</strong></td>
           <td>${escapeHtml(i.cause)}</td>
           <td class="muted">${fmtDate(i.started_at)}</td>
           <td class="muted">${i.duration_sec != null ? i.duration_sec + 's' : 'em aberto'}</td>
@@ -442,38 +541,153 @@
         tbody.innerHTML = '<tr><td colspan="5" class="muted">Nenhum canal configurado.</td></tr>';
         return;
       }
-      tbody.innerHTML = alerts.map(a => `
+      tbody.innerHTML = alerts.map(a => {
+        const hasScope = (a.target_ids && a.target_ids.length) || (a.tags && a.tags.length);
+        const scopeLabel = hasScope
+          ? `${(a.target_ids || []).length ? (a.target_ids.length + ' alvo(s) ') : ''}${(a.tags || []).map(tg => '#' + escapeHtml(tg)).join(' ')}`
+          : 'Global';
+        return `
         <tr>
-          <td><strong>${escapeHtml(a.name)}</strong></td>
+          <td><strong>${escapeHtml(a.name)}</strong> ${a.is_active ? '' : '<span class="pill unknown">inativo</span>'}</td>
           <td><span class="pill info">${a.type}</span></td>
-          <td class="muted">${(a.events || []).join(', ')}</td>
+          <td class="muted">
+            <span class="tag">${scopeLabel}</span><br/>
+            ${(a.events || []).join(', ')}
+          </td>
           <td class="muted">${fmtDate(a.last_sent_at)}${a.last_error ? '<br/><span style="color:#fca5a5">' + escapeHtml(a.last_error) + '</span>' : ''}</td>
           <td>
             <div class="actions">
               <button class="secondary" onclick="testAlert('${a.id}')">Testar</button>
+              <button class="secondary" onclick="editAlert('${a.id}')">Editar</button>
               <button class="danger" onclick="deleteAlert('${a.id}')">Excluir</button>
             </div>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 
-    async function createTarget(e) {
-      e.preventDefault();
-      const fd = new FormData(e.target);
+    function updateTargetTypeHint(type) {
+      const lbl = document.getElementById('targetUrlLabel');
+      const input = document.querySelector('#targetForm input[name="url"]');
+      if (type === 'tcp') {
+        lbl.textContent = 'Host:Porta (TCP)';
+        input.placeholder = 'db.luw17.online:5432';
+      } else if (type === 'dns') {
+        lbl.textContent = 'Hostname (DNS)';
+        input.placeholder = 'luw17.online';
+      } else if (type === 'heartbeat') {
+        lbl.textContent = 'Identificador (opcional)';
+        input.placeholder = 'heartbeat://backup-diario';
+      } else {
+        lbl.textContent = 'URL (HTTP/HTTPS)';
+        input.placeholder = 'https://luw17.online';
+      }
+    }
+
+    function openTargetModal(target = null) {
+      const form = document.getElementById('targetForm');
+      form.reset();
+      document.getElementById('targetModalTitle').textContent = target ? ('Editar Alvo — ' + target.name) : 'Novo Alvo';
+      form.elements['id'].value = target ? target.id : '';
+      form.elements['name'].value = target ? target.name : '';
+      form.elements['target_type'].value = target ? (target.target_type || 'http') : 'http';
+      updateTargetTypeHint(form.elements['target_type'].value);
+      form.elements['url'].value = target ? target.url : '';
+      form.elements['slug'].value = target && target.slug ? target.slug : '';
+      form.elements['tags'].value = target && target.tags ? target.tags.join(', ') : '';
+      form.elements['method'].value = target ? (target.method || 'GET') : 'GET';
+      form.elements['expected_status'].value = target ? (target.expected_status || 200) : 200;
+      form.elements['check_interval_sec'].value = target ? (target.check_interval_sec || 60) : 60;
+      form.elements['timeout_ms'].value = target ? (target.timeout_ms || 10000) : 10000;
+      form.elements['degraded_ms'].value = target ? (target.degraded_ms || 0) : 0;
+      form.elements['retry_count'].value = target ? (target.retry_count ?? 2) : 2;
+      form.elements['keyword'].value = target && target.keyword ? target.keyword : '';
+      form.elements['keyword_should_exist'].value = target ? String(target.keyword_should_exist !== false) : 'true';
+      form.elements['audit_enabled'].value = target ? String(Boolean(target.audit_enabled)) : 'true';
+      form.elements['audit_interval_hours'].value = target ? (target.audit_interval_hours || 24) : 24;
+      form.elements['is_public'].value = target ? String(Boolean(target.is_public)) : 'false';
+      form.elements['is_active'].value = target ? String(target.is_active !== false) : 'true';
+      form.elements['maintenance_until'].value = target && target.maintenance_until
+        ? new Date(target.maintenance_until).toISOString().slice(0, 16)
+        : '';
+      form.elements['headers'].value = JSON.stringify((target && target.headers) || {});
+      document.getElementById('targetModal').classList.remove('hidden');
+    }
+
+    function editTarget(id) {
+      const t = cachedTargets.find(x => x.id === id);
+      if (t) openTargetModal(t);
+    }
+
+    async function toggleTargetActive(id) {
+      const t = cachedTargets.find(x => x.id === id);
+      if (!t) return;
       try {
-        await apiFetch('/api/v1/targets', {
-          method: 'POST',
+        await apiFetch('/api/v1/targets/' + id, {
+          method: 'PUT',
           body: JSON.stringify({
-            name: fd.get('name'),
-            url: fd.get('url'),
-            check_interval_sec: Number(fd.get('check_interval_sec')),
-            expected_status: Number(fd.get('expected_status')),
-            retry_count: Number(fd.get('retry_count')),
-            is_public: fd.get('is_public') === 'true'
+            name: t.name,
+            url: t.url,
+            slug: t.slug || null,
+            target_type: t.target_type || 'http',
+            method: t.method || 'GET',
+            expected_status: t.expected_status || 200,
+            headers: t.headers || {},
+            timeout_ms: t.timeout_ms || 10000,
+            degraded_ms: t.degraded_ms || 0,
+            keyword: t.keyword || null,
+            keyword_should_exist: t.keyword_should_exist !== false,
+            tags: t.tags || [],
+            maintenance_until: t.maintenance_until || null,
+            check_interval_sec: t.check_interval_sec || 60,
+            retry_count: t.retry_count ?? 2,
+            retry_delay_sec: t.retry_delay_sec || 5,
+            audit_enabled: Boolean(t.audit_enabled),
+            audit_interval_hours: t.audit_interval_hours || 24,
+            is_public: Boolean(t.is_public),
+            is_active: !t.is_active
           })
         });
-        e.target.reset();
+        refreshAll();
+      } catch (err) {
+        alert('Erro: ' + err.message);
+      }
+    }
+
+    async function saveTarget(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const id = fd.get('id');
+      try {
+        const headersRaw = (fd.get('headers') || '').trim();
+        const headersObj = headersRaw ? JSON.parse(headersRaw) : {};
+        const tags = (fd.get('tags') || '').split(',').map(s => s.trim()).filter(Boolean);
+        const maintRaw = (fd.get('maintenance_until') || '').trim();
+        const payload = {
+          name: fd.get('name'),
+          url: fd.get('url'),
+          slug: (fd.get('slug') || '').trim() || null,
+          target_type: fd.get('target_type'),
+          method: fd.get('method'),
+          expected_status: Number(fd.get('expected_status')),
+          headers: headersObj,
+          timeout_ms: Number(fd.get('timeout_ms')),
+          degraded_ms: Number(fd.get('degraded_ms')) || 0,
+          keyword: (fd.get('keyword') || '').trim() || null,
+          keyword_should_exist: fd.get('keyword_should_exist') === 'true',
+          tags: tags,
+          maintenance_until: maintRaw ? new Date(maintRaw).toISOString() : null,
+          check_interval_sec: Number(fd.get('check_interval_sec')),
+          retry_count: Number(fd.get('retry_count')),
+          audit_enabled: fd.get('audit_enabled') === 'true',
+          audit_interval_hours: Number(fd.get('audit_interval_hours')),
+          is_public: fd.get('is_public') === 'true',
+          is_active: fd.get('is_active') === 'true'
+        };
+        await apiFetch(id ? ('/api/v1/targets/' + id) : '/api/v1/targets', {
+          method: id ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        });
         closeModal('targetModal');
         refreshAll();
       } catch (err) {
@@ -508,9 +722,11 @@
       }
     }
 
-    function renderAuditModal(name, a) {
+    async function renderAuditModal(name, a) {
       document.getElementById('detailTitle').textContent = 'Auditoria — ' + name;
       const rep = a.report || {};
+      const seo = rep.seo || {};
+      const sec = rep.security || {};
       const findings = (rep.findings || []).map(f =>
         `<li><span class="pill ${f.severity}">${f.severity}</span> <strong>[${f.pillar}]</strong> ${escapeHtml(f.message)}</li>`
       ).join('') || '<li class="muted">Nenhum problema encontrado.</li>';
@@ -528,6 +744,10 @@
           `).join('')
         : '<span class="muted">Nenhum canal de alerta ativo cadastrado.</span>';
 
+      const sitemapHtml = (seo.sitemap_sample && seo.sitemap_sample.length)
+        ? `<div class="box"><strong>Amostra Sitemap (${seo.sitemap_sample.length} páginas):</strong><ul style="margin:6px 0 0;padding-left:18px">${seo.sitemap_sample.map(s => `<li><span class="pill ${s.ok && !s.has_noindex ? 'up' : 'warning'}">HTTP ${s.status_code}</span> ${escapeHtml(s.url)} ${s.has_noindex ? '<span class="pill critical">noindex</span>' : ''}</li>`).join('')}</ul></div>`
+        : '';
+
       document.getElementById('detailContent').innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
           <div>
@@ -536,10 +756,21 @@
             &nbsp;|&nbsp;Segurança: <strong>${a.security_score ?? '-'}</strong>
             &nbsp;|&nbsp;SEO: <strong>${a.seo_score ?? '-'}</strong>
           </div>
-          <button onclick="downloadAuditPDF('${a.id}', '${escapeHtml(name)}')">⬇ Baixar PDF</button>
+          <button onclick="downloadAuditPDF('${a.id}', '${escapeJs(name)}')">⬇ Baixar PDF</button>
         </div>
 
-        <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:14px">
+        <div class="box muted" style="display:flex;flex-wrap:wrap;gap:12px">
+          <span>Lang: <strong>${escapeHtml(seo.html_lang || '-')}</strong></span>
+          <span>H1: <strong>${seo.h1_count ?? 0}</strong></span>
+          <span>Viewport: <strong>${seo.has_viewport ? 'OK' : 'Ausente'}</strong></span>
+          <span>Favicon: <strong>${seo.has_favicon ? 'OK' : 'Ausente'}</strong></span>
+          <span>JSON-LD: <strong>${seo.has_json_ld ? (seo.json_ld_types || ['Sim']).join(', ') : 'Não'}</strong></span>
+          <span>Mixed Content: <strong>${sec.mixed_content_count ?? 0}</strong></span>
+        </div>
+
+        <div id="auditDiffBox" class="box hidden"></div>
+
+        <div class="box">
           <div style="font-weight:600;margin-bottom:8px;font-size:0.9rem">Enviar relatório para canais de alerta</div>
           <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px">${channelCheckboxes}</div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
@@ -552,6 +783,7 @@
           <div id="auditNotifyStatus" class="muted" style="margin-top:8px"></div>
         </div>
 
+        ${sitemapHtml}
         ${regs ? '<h4>Regressões Detectadas</h4><ul>' + regs + '</ul>' : ''}
         <h4>Achados</h4>
         <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${findings}</ul>
@@ -561,13 +793,34 @@
         </div>
         <pre id="auditJsonPre">${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
       `;
+
+      // Load visual diff vs previous audit
+      try {
+        const diffRes = await apiFetch('/api/v1/audits/' + a.id + '/diff');
+        const dd = diffRes.data;
+        if (dd && dd.has_baseline && dd.diff) {
+          const d = dd.diff;
+          const fmtDelta = v => v > 0 ? `<span class="delta-pos">+${v}</span>` : v < 0 ? `<span class="delta-neg">${v}</span>` : '<span>0</span>';
+          const box = document.getElementById('auditDiffBox');
+          if (box) {
+            box.classList.remove('hidden');
+            box.innerHTML = `
+              <div style="font-weight:600;margin-bottom:6px">Comparação vs. Auditoria Anterior (${fmtDate(dd.base_created_at)})</div>
+              <div class="muted">
+                Health: ${fmtDelta(d.health_delta)} &nbsp;|&nbsp;
+                Rede: ${fmtDelta(d.network_delta)} &nbsp;|&nbsp;
+                Segurança: ${fmtDelta(d.security_delta)} &nbsp;|&nbsp;
+                SEO: ${fmtDelta(d.seo_delta)}
+              </div>
+              ${(d.added_findings || []).length ? '<div style="margin-top:6px"><strong style="color:#fca5a5">+ Novos achados:</strong> ' + d.added_findings.map(f => escapeHtml(f.code)).join(', ') + '</div>' : ''}
+              ${(d.resolved_findings || []).length ? '<div style="margin-top:4px"><strong style="color:#86efac">✓ Resolvidos:</strong> ' + d.resolved_findings.map(f => escapeHtml(f.code)).join(', ') + '</div>' : ''}
+            `;
+          }
+        }
+      } catch (_) {}
     }
 
-    async function copyAuditJSON() {
-      const pre = document.getElementById('auditJsonPre');
-      const btn = document.getElementById('copyAuditJsonBtn');
-      if (!pre || !btn) return;
-      const text = pre.textContent || '';
+    async function copyText(text, btn, defaultLabel) {
       try {
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(text);
@@ -581,11 +834,19 @@
           document.execCommand('copy');
           ta.remove();
         }
-        btn.textContent = '✓ Copiado!';
-        setTimeout(() => { btn.textContent = 'Copiar JSON'; }, 1500);
+        if (btn) {
+          btn.textContent = '✓ Copiado!';
+          setTimeout(() => { btn.textContent = defaultLabel; }, 1500);
+        }
       } catch (err) {
-        alert('Erro ao copiar JSON: ' + err.message);
+        alert('Erro ao copiar: ' + err.message);
       }
+    }
+
+    function copyAuditJSON() {
+      const pre = document.getElementById('auditJsonPre');
+      const btn = document.getElementById('copyAuditJsonBtn');
+      if (pre) copyText(pre.textContent || '', btn, 'Copiar JSON');
     }
 
     async function downloadAuditPDF(auditId, name) {
@@ -651,31 +912,100 @@
       }
     }
 
+    function renderSparklineSVG(checks) {
+      const pts = checks.slice().reverse().filter(c => c.total_ms != null);
+      if (pts.length < 2) return '<span class="muted">Dados insuficientes para gráfico de latência.</span>';
+      const w = 640, h = 80, pad = 6;
+      const vals = pts.map(p => p.total_ms);
+      const maxV = Math.max(...vals, 10);
+      const minV = Math.min(...vals, 0);
+      const span = Math.max(maxV - minV, 1);
+      const coords = pts.map((p, idx) => {
+        const x = pad + (idx / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((p.total_ms - minV) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `
+        <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:84px;display:block;background:var(--bg);border:1px solid var(--border);border-radius:8px">
+          <polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${coords}" />
+        </svg>
+        <div class="muted" style="display:flex;justify-content:space-between;margin-top:4px">
+          <span>Mín: ${minV} ms</span><span>Últimos ${pts.length} checks</span><span>Máx: ${maxV} ms</span>
+        </div>`;
+    }
+
+    function renderDailyBars(days) {
+      if (!days || !days.length) return '';
+      return `<div class="uptime-bars">${days.map(d => {
+        let cls = '';
+        if (d.total_checks > 0) {
+          cls = d.uptime_percent >= 99 ? 'ok' : d.uptime_percent >= 95 ? 'warn' : 'bad';
+        }
+        const tip = d.total_checks > 0
+          ? `${d.date}: ${d.uptime_percent}% (${d.up_checks} up, ${d.degraded_checks} deg, ${d.down_checks} down)`
+          : `${d.date}: sem dados`;
+        return `<div class="uptime-bar ${cls}" title="${escapeHtml(tip)}"></div>`;
+      }).join('')}</div>`;
+    }
+
     async function showTargetDetail(id, name) {
       openDetailModal('Detalhes — ' + name, '<p class="muted">Carregando...</p>');
+      const target = cachedTargets.find(t => t.id === id);
       try {
-        const [uRes, cRes, aRes] = await Promise.all([
+        const [u24, u30, dailyRes, cRes, aRes] = await Promise.all([
           apiFetch('/api/v1/targets/' + id + '/uptime?hours=24'),
-          apiFetch('/api/v1/targets/' + id + '/checks?limit=15'),
+          apiFetch('/api/v1/targets/' + id + '/uptime?hours=720'),
+          apiFetch('/api/v1/targets/' + id + '/daily-uptime?days=30'),
+          apiFetch('/api/v1/targets/' + id + '/checks?limit=30'),
           apiFetch('/api/v1/targets/' + id + '/audits?limit=5')
         ]);
-        const u = uRes.data;
-        const checks = (cRes.data || []).map(c =>
+        const u = u24.data;
+        const m = u30.data;
+        const checkList = cRes.data || [];
+        const checks = checkList.slice(0, 15).map(c =>
           `<tr><td><span class="pill ${c.status}">${c.status}</span></td><td>${c.status_code ?? '-'}</td><td>${c.ttfb_ms ?? '-'} ms</td><td>${c.total_ms ?? '-'} ms</td><td class="muted">${fmtDate(c.checked_at)}</td></tr>`
         ).join('') || '<tr><td colspan="5" class="muted">Sem checks ainda.</td></tr>';
         const audits = (aRes.data || []).map(a =>
           `<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
             <span>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} <span class="muted">(${a.trigger_type})</span></span>
             <span class="actions">
-              <button class="secondary" onclick="openSavedAudit('${a.id}', '${escapeHtml(name)}')">Ver</button>
-              <button class="secondary" onclick="downloadAuditPDF('${a.id}', '${escapeHtml(name)}')">PDF</button>
+              <button class="secondary" onclick="openSavedAudit('${a.id}', '${escapeJs(name)}')">Ver / Diff</button>
+              <button class="secondary" onclick="downloadAuditPDF('${a.id}', '${escapeJs(name)}')">PDF</button>
             </span>
           </li>`
         ).join('') || '<li class="muted">Sem auditorias ainda.</li>';
 
+        const hbBox = target && target.target_type === 'heartbeat' && target.heartbeat_token
+          ? `<div class="box">
+              <strong>Heartbeat Ping URL (Cron / Dead Man's Switch):</strong><br/>
+              <code style="font-size:0.82rem;color:#93c5fd">${escapeHtml(location.origin + '/heartbeat/' + target.heartbeat_token)}</code>
+              <button class="secondary" style="margin-left:8px" onclick="copyText('${escapeJs(location.origin + '/heartbeat/' + target.heartbeat_token)}', this, 'Copiar')">Copiar</button>
+            </div>`
+          : '';
+
+        const badgeBox = target && target.is_public && target.slug
+          ? `<div class="box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <div>
+                <strong>Status Page & Badge:</strong>
+                <a href="/status-page/${encodeURIComponent(target.slug)}" target="_blank" style="color:#93c5fd">/status-page/${escapeHtml(target.slug)}</a>
+              </div>
+              <img src="/badge/${encodeURIComponent(target.slug)}.svg" alt="badge" />
+            </div>`
+          : '';
+
         document.getElementById('detailContent').innerHTML = `
-          <p><strong>Uptime 24h:</strong> ${u.uptime_percent}% (${u.up_checks}/${u.total_checks} checks)
-             &nbsp;|&nbsp;<strong>TTFB médio:</strong> ${u.avg_ttfb_ms ? Math.round(u.avg_ttfb_ms) + ' ms' : '-'}</p>
+          ${hbBox}
+          ${badgeBox}
+          <div class="box" style="display:flex;flex-wrap:wrap;gap:18px">
+            <div><span class="muted">Uptime 24h</span><br/><strong>${u.uptime_percent}%</strong> (${u.total_checks} checks)</div>
+            <div><span class="muted">Uptime 30d</span><br/><strong>${m.uptime_percent}%</strong> (${m.total_checks} checks)</div>
+            <div><span class="muted">TTFB médio (24h)</span><br/><strong>${u.avg_ttfb_ms ? Math.round(u.avg_ttfb_ms) + ' ms' : '-'}</strong></div>
+            <div><span class="muted">Total médio (24h)</span><br/><strong>${u.avg_total_ms ? Math.round(u.avg_total_ms) + ' ms' : '-'}</strong></div>
+          </div>
+          <h4>Disponibilidade — Últimos 30 dias</h4>
+          ${renderDailyBars(dailyRes.data || [])}
+          <h4>Latência Recente (ms)</h4>
+          ${renderSparklineSVG(checkList)}
           <h4>Últimos Checks</h4>
           <table><thead><tr><th>Status</th><th>HTTP</th><th>TTFB</th><th>Total</th><th>Quando</th></tr></thead><tbody>${checks}</tbody></table>
           <h4>Últimas Auditorias</h4>
@@ -696,16 +1026,57 @@
       document.getElementById('alertConfigInput').value = hints[type] || '{}';
     }
 
-    async function createAlertChannel(e) {
+    function openAlertModal(ch = null) {
+      const form = document.getElementById('alertForm');
+      form.reset();
+      document.getElementById('alertModalTitle').textContent = ch ? ('Editar Canal — ' + ch.name) : 'Novo Canal de Alerta';
+      form.elements['id'].value = ch ? ch.id : '';
+      form.elements['name'].value = ch ? ch.name : '';
+      form.elements['type'].value = ch ? ch.type : 'webhook';
+      form.elements['config'].value = ch ? JSON.stringify(ch.config || {}, null, 2) : '{"url": "https://webhook.site/..."}';
+      form.elements['tags'].value = ch && ch.tags ? ch.tags.join(', ') : '';
+      form.elements['is_active'].value = ch ? String(ch.is_active !== false) : 'true';
+
+      const selectedEvents = new Set(ch ? (ch.events || []) : ['down', 'recovery', 'degraded', 'ssl_expiring', 'audit_regression']);
+      document.querySelectorAll('.alert-ev-cb').forEach(cb => {
+        cb.checked = selectedEvents.has(cb.value);
+      });
+
+      const selectedTargets = new Set(ch ? (ch.target_ids || []) : []);
+      const box = document.getElementById('alertTargetsBox');
+      box.innerHTML = cachedTargets.length
+        ? cachedTargets.map(t => `<label><input type="checkbox" class="alert-target-cb" value="${t.id}" ${selectedTargets.has(t.id) ? 'checked' : ''} /> ${escapeHtml(t.name)}</label>`).join('')
+        : '<span class="muted">Nenhum alvo cadastrado.</span>';
+
+      document.getElementById('alertModal').classList.remove('hidden');
+    }
+
+    function editAlert(id) {
+      const ch = cachedAlertChannels.find(x => x.id === id);
+      if (ch) openAlertModal(ch);
+    }
+
+    async function saveAlertChannel(e) {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const id = fd.get('id');
       try {
         const cfg = JSON.parse(fd.get('config'));
-        await apiFetch('/api/v1/alert-channels', {
-          method: 'POST',
-          body: JSON.stringify({ name: fd.get('name'), type: fd.get('type'), config: cfg })
+        const events = Array.from(document.querySelectorAll('.alert-ev-cb:checked')).map(el => el.value);
+        const targetIds = Array.from(document.querySelectorAll('.alert-target-cb:checked')).map(el => el.value);
+        const tags = (fd.get('tags') || '').split(',').map(s => s.trim()).filter(Boolean);
+        await apiFetch(id ? ('/api/v1/alert-channels/' + id) : '/api/v1/alert-channels', {
+          method: id ? 'PUT' : 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            type: fd.get('type'),
+            config: cfg,
+            events: events,
+            target_ids: targetIds,
+            tags: tags,
+            is_active: fd.get('is_active') === 'true'
+          })
         });
-        e.target.reset();
         closeModal('alertModal');
         refreshAll();
       } catch (err) {
@@ -736,8 +1107,6 @@
       });
     }
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-    function openTargetModal() { document.getElementById('targetModal').classList.remove('hidden'); }
-    function openAlertModal() { document.getElementById('alertModal').classList.remove('hidden'); }
     function openDetailModal(title, html) {
       document.getElementById('detailTitle').textContent = title;
       document.getElementById('detailContent').innerHTML = html;
@@ -756,6 +1125,9 @@
     });
     function escapeHtml(s) {
       return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function escapeJs(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
     refreshAll();

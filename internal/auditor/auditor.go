@@ -42,8 +42,23 @@ func NewEngine() *Engine {
 	}
 }
 
-// Run audits targetURL and returns a complete structured Report.
+// RunOptions configures optional audit behaviors.
+type RunOptions struct {
+	Headers       map[string]string
+	SitemapSample int
+}
+
+// Run audits targetURL with default options (sitemap sample up to 5 URLs).
 func (e *Engine) Run(ctx context.Context, targetURL string, headers map[string]string) (Report, error) {
+	return e.RunWithOptions(ctx, targetURL, RunOptions{
+		Headers:       headers,
+		SitemapSample: 5,
+	})
+}
+
+// RunWithOptions audits targetURL with custom options and returns a complete structured Report.
+func (e *Engine) RunWithOptions(ctx context.Context, targetURL string, opts RunOptions) (Report, error) {
+	headers := opts.Headers
 	start := time.Now()
 	auditCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
@@ -168,12 +183,18 @@ func (e *Engine) Run(ctx context.Context, targetURL string, headers map[string]s
 	secRep, secFindings := analyzeSecurity(resp.Header)
 	findings = append(findings, secFindings...)
 
+	bodyStr := string(bodyBytes)
+	mixedURLs, mixedFindings := detectMixedContent(usesHTTPS, bodyStr)
+	secRep.MixedContentCount = len(mixedURLs)
+	secRep.MixedContentURLs = mixedURLs
+	findings = append(findings, mixedFindings...)
+
 	// Plain HTTP client for sub-requests (og:image, robots.txt, sitemap.xml)
 	subClient := &http.Client{
 		Transport: e.transport,
 		Timeout:   8 * time.Second,
 	}
-	seoRep, seoFindings := analyzeSEO(auditCtx, subClient, finalURL, resp.Header, string(bodyBytes))
+	seoRep, seoFindings := analyzeSEO(auditCtx, subClient, finalURL, resp.Header, bodyStr, opts.SitemapSample)
 	findings = append(findings, seoFindings...)
 
 	if findings == nil {

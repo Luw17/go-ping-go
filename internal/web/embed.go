@@ -22,6 +22,9 @@ func RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /status-page", func(w http.ResponseWriter, r *http.Request) {
 		serveFile(w, sub, "status.html", "text/html; charset=utf-8")
 	})
+	mux.HandleFunc("GET /status-page/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		serveFile(w, sub, "status.html", "text/html; charset=utf-8")
+	})
 	mux.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		serveFile(w, sub, "favicon.svg", "image/svg+xml")

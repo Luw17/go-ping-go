@@ -16,10 +16,17 @@ type CreateTargetInput struct {
 	Name               string
 	URL                string
 	Slug               *string
+	TargetType         TargetType
 	Method             string
 	ExpectedStatus     int
 	Headers            map[string]string
 	TimeoutMS          int
+	DegradedMS         int
+	Keyword            *string
+	KeywordShouldExist bool
+	HeartbeatToken     *string
+	Tags               []string
+	MaintenanceUntil   *time.Time
 	CheckIntervalSec   int
 	RetryCount         int
 	RetryDelaySec      int
@@ -34,10 +41,17 @@ type UpdateTargetInput struct {
 	Name               string
 	URL                string
 	Slug               *string
+	TargetType         TargetType
 	Method             string
 	ExpectedStatus     int
 	Headers            map[string]string
 	TimeoutMS          int
+	DegradedMS         int
+	Keyword            *string
+	KeywordShouldExist bool
+	HeartbeatToken     *string
+	Tags               []string
+	MaintenanceUntil   *time.Time
 	CheckIntervalSec   int
 	RetryCount         int
 	RetryDelaySec      int
@@ -59,14 +73,15 @@ type TargetCheckStateUpdate struct {
 
 // UptimeSummary summarizes availability and latency for a target over a time window.
 type UptimeSummary struct {
-	TargetID       string   `json:"target_id"`
-	WindowHours    int      `json:"window_hours"`
-	TotalChecks    int      `json:"total_checks"`
-	UpChecks       int      `json:"up_checks"`
-	DownChecks     int      `json:"down_checks"`
-	UptimePercent  float64  `json:"uptime_percent"`
-	AvgTTFBMS      *float64 `json:"avg_ttfb_ms,omitempty"`
-	AvgTotalMS     *float64 `json:"avg_total_ms,omitempty"`
+	TargetID       string     `json:"target_id"`
+	WindowHours    int        `json:"window_hours"`
+	TotalChecks    int        `json:"total_checks"`
+	UpChecks       int        `json:"up_checks"`
+	DegradedChecks int        `json:"degraded_checks"`
+	DownChecks     int        `json:"down_checks"`
+	UptimePercent  float64    `json:"uptime_percent"`
+	AvgTTFBMS      *float64   `json:"avg_ttfb_ms,omitempty"`
+	AvgTotalMS     *float64   `json:"avg_total_ms,omitempty"`
 	LastCheckedAt  *time.Time `json:"last_checked_at,omitempty"`
 }
 
@@ -74,6 +89,8 @@ type UptimeSummary struct {
 type TargetRepository interface {
 	Create(ctx context.Context, in CreateTargetInput) (Target, error)
 	GetByID(ctx context.Context, id string) (Target, error)
+	GetBySlug(ctx context.Context, slug string) (Target, error)
+	GetByHeartbeatToken(ctx context.Context, token string) (Target, error)
 	List(ctx context.Context) ([]Target, error)
 	ListPublic(ctx context.Context) ([]Target, error)
 	Update(ctx context.Context, id string, in UpdateTargetInput) (Target, error)
@@ -103,6 +120,7 @@ type CheckRepository interface {
 	Create(ctx context.Context, check Check) (Check, error)
 	ListByTarget(ctx context.Context, targetID string, limit int) ([]Check, error)
 	SummaryByTarget(ctx context.Context, targetID string, since time.Time, windowHours int) (UptimeSummary, error)
+	DailyHistoryByTarget(ctx context.Context, targetID string, days int) ([]DailyUptimePoint, error)
 	DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
@@ -112,6 +130,7 @@ type IncidentRepository interface {
 	ResolveOpen(ctx context.Context, targetID string, resolvedAt time.Time) (*Incident, error)
 	ListByTarget(ctx context.Context, targetID string, limit int) ([]Incident, error)
 	ListRecent(ctx context.Context, limit int) ([]Incident, error)
+	ListRecentPublic(ctx context.Context, limit int) ([]Incident, error)
 }
 
 // NotificationAttachment carries an optional binary file (e.g., PDF audit report).
@@ -139,11 +158,13 @@ type EventPublisher interface {
 
 // AlertChannelInput holds mutable fields for creating or updating an alert channel.
 type AlertChannelInput struct {
-	Name     string
-	Type     AlertChannelType
-	Config   []byte
-	Events   []AlertEvent
-	IsActive bool
+	Name      string
+	Type      AlertChannelType
+	Config    []byte
+	Events    []AlertEvent
+	TargetIDs []string
+	Tags      []string
+	IsActive  bool
 }
 
 // AlertChannelRepository manages pluggable alert channels.

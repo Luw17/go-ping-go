@@ -88,6 +88,8 @@ func (e *Evaluator) Evaluate(ctx context.Context, target domain.Target) error {
 		return fmt.Errorf("update target state: %w", err)
 	}
 
+	inMaintenance := target.IsInMaintenance(result.CheckedAt)
+
 	if result.Status == domain.TargetStatusDown {
 		cause := "target unreachable"
 		if result.ErrorMessage != nil && *result.ErrorMessage != "" {
@@ -102,14 +104,17 @@ func (e *Evaluator) Evaluate(ctx context.Context, target domain.Target) error {
 				"target_id", target.ID,
 				"target", target.Name,
 				"cause", cause,
+				"maintenance", inMaintenance,
 			)
-			e.publish(ctx, domain.NotificationEvent{
-				Type:       domain.AlertEventDown,
-				Target:     target,
-				Incident:   &inc,
-				Message:    fmt.Sprintf("%s (%s) is DOWN: %s", target.Name, target.URL, cause),
-				OccurredAt: result.CheckedAt,
-			})
+			if !inMaintenance {
+				e.publish(ctx, domain.NotificationEvent{
+					Type:       domain.AlertEventDown,
+					Target:     target,
+					Incident:   &inc,
+					Message:    fmt.Sprintf("%s (%s) is DOWN: %s", target.Name, target.URL, cause),
+					OccurredAt: result.CheckedAt,
+				})
+			}
 		}
 	} else {
 		resolved, err := e.incidents.ResolveOpen(ctx, target.ID, result.CheckedAt)
@@ -122,23 +127,40 @@ func (e *Evaluator) Evaluate(ctx context.Context, target domain.Target) error {
 				"target", target.Name,
 				"duration_sec", resolved.DurationSec,
 			)
+			if !inMaintenance {
+				e.publish(ctx, domain.NotificationEvent{
+					Type:       domain.AlertEventRecovery,
+					Target:     target,
+					Incident:   resolved,
+					Message:    fmt.Sprintf("%s (%s) RECOVERED", target.Name, target.URL),
+					OccurredAt: result.CheckedAt,
+				})
+			}
+		}
+
+		if result.Status == domain.TargetStatusDegraded && target.CurrentStatus != domain.TargetStatusDegraded && !inMaintenance {
+			detail := "high latency detected"
+			if result.ErrorMessage != nil && *result.ErrorMessage != "" {
+				detail = *result.ErrorMessage
+			}
 			e.publish(ctx, domain.NotificationEvent{
-				Type:       domain.AlertEventRecovery,
+				Type:       domain.AlertEventDegraded,
 				Target:     target,
-				Incident:   resolved,
-				Message:    fmt.Sprintf("%s (%s) RECOVERED", target.Name, target.URL),
+				Message:    fmt.Sprintf("%s (%s) is DEGRADED: %s", target.Name, target.URL, detail),
 				OccurredAt: result.CheckedAt,
 			})
 		}
 	}
 
-	e.checkSSLExpiry(ctx, target, result)
+	if !inMaintenance {
+		e.checkSSLExpiry(ctx, target, result)
+	}
 	return nil
 }
 
 func (e *Evaluator) probeWithRetry(ctx context.Context, target domain.Target) ProbeResult {
 	attempts := 1 + target.RetryCount
-	if attempts < 1 {
+	if attempts < 1 || target.TargetType == domain.TargetTypeHeartbeat {
 		attempts = 1
 	}
 
@@ -150,7 +172,7 @@ func (e *Evaluator) probeWithRetry(ctx context.Context, target domain.Target) Pr
 	var lastResult ProbeResult
 	for attempt := 1; attempt <= attempts; attempt++ {
 		lastResult = e.prober.Probe(ctx, target)
-		if lastResult.Status == domain.TargetStatusUp {
+		if lastResult.Status == domain.TargetStatusUp || lastResult.Status == domain.TargetStatusDegraded {
 			return lastResult
 		}
 		if attempt < attempts {

@@ -74,6 +74,78 @@ func (s *Server) handleGetAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": audit})
 }
 
+func (s *Server) handleAuditDiff(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	currAudit, err := s.audits.GetByID(r.Context(), id)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	if currAudit.Status != domain.AuditStatusCompleted {
+		writeError(w, http.StatusBadRequest, "cannot diff an incomplete or failed audit")
+		return
+	}
+
+	var baseAudit *domain.Audit
+	if againstID := r.URL.Query().Get("against"); againstID != "" {
+		a, err := s.audits.GetByID(r.Context(), againstID)
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		baseAudit = &a
+	} else {
+		list, err := s.audits.ListByTarget(r.Context(), currAudit.TargetID, 20)
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		foundCurr := false
+		for i := range list {
+			if list[i].ID == currAudit.ID {
+				foundCurr = true
+				continue
+			}
+			if foundCurr && list[i].Status == domain.AuditStatusCompleted {
+				baseAudit = &list[i]
+				break
+			}
+		}
+	}
+
+	if baseAudit == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"data": map[string]any{
+				"has_baseline": false,
+			},
+		})
+		return
+	}
+
+	baseRep, _, err := decodeAuditData(*baseAudit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to decode baseline audit")
+		return
+	}
+	currRep, _, err := decodeAuditData(currAudit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to decode current audit")
+		return
+	}
+
+	diff := auditor.CompareReports(baseRep, currRep)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"data": map[string]any{
+			"has_baseline":     true,
+			"base_audit_id":    baseAudit.ID,
+			"base_created_at":  baseAudit.CreatedAt,
+			"curr_audit_id":    currAudit.ID,
+			"curr_created_at":  currAudit.CreatedAt,
+			"diff":             diff,
+		},
+	})
+}
+
 func (s *Server) handleAuditPDF(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	audit, err := s.audits.GetByID(r.Context(), id)

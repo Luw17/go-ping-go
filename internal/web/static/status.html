@@ -8,38 +8,81 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <title>Status Page — Go Ping Go</title>
   <style>
-    :root { --bg:#0b1020; --panel:#121a2f; --border:#243254; --text:#e6ecf8; --muted:#8ea0c5; --green:#22c55e; --red:#ef4444; --yellow:#f59e0b; }
+    :root { --bg:#0b1020; --panel:#121a2f; --border:#243254; --text:#e6ecf8; --muted:#8ea0c5; --green:#22c55e; --red:#ef4444; --yellow:#f59e0b; --blue:#3b82f6; }
     * { box-sizing: border-box; }
     body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
-    main { max-width: 760px; margin: 40px auto; padding: 0 20px; }
+    main { max-width: 820px; margin: 40px auto; padding: 0 20px 60px; }
     .banner { padding: 18px 22px; border-radius: 12px; margin-bottom: 24px; font-weight: 700; font-size: 1.1rem; border: 1px solid var(--border); }
     .banner.operational { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.4); color: #86efac; }
     .banner.degraded { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.4); color: #fcd34d; }
     .banner.outage { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
-    .list { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-    .row { display:flex; justify-content:space-between; align-items:center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .list { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 24px; }
+    .row { padding: 16px 20px; border-bottom: 1px solid var(--border); }
     .row:last-child { border-bottom:none; }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
-    .pill.up { background: rgba(34,197,94,0.15); color: #86efac; }
-    .pill.down { background: rgba(239,68,68,0.15); color: #fca5a5; }
+    .row-top { display:flex; justify-content:space-between; align-items:center; gap: 12px; flex-wrap: wrap; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; }
+    .pill.up, .pill.resolved { background: rgba(34,197,94,0.15); color: #86efac; }
+    .pill.down, .pill.open { background: rgba(239,68,68,0.15); color: #fca5a5; }
+    .pill.degraded { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .pill.maint { background: rgba(59,130,246,0.2); color: #93c5fd; }
     .pill.unknown { background: rgba(148,163,184,0.18); color: #cbd5e1; }
+    .bars { display: flex; gap: 3px; height: 24px; margin-top: 10px; }
+    .bar { flex: 1; border-radius: 3px; background: #243254; }
+    .bar.ok { background: var(--green); }
+    .bar.warn { background: var(--yellow); }
+    .bar.bad { background: var(--red); }
+    .bars-meta { display:flex; justify-content:space-between; margin-top: 4px; font-size: 0.76rem; color: var(--muted); }
+    h2 { font-size: 1rem; margin: 24px 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    a { color: #93c5fd; text-decoration: none; }
     footer { margin-top: 24px; text-align: center; color: var(--muted); font-size: 0.82rem; }
   </style>
 </head>
 <body>
   <main>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap">
-      <img src="/logo.svg" alt="Go Ping Go" height="34" style="display:block" />
-      <span class="muted">Status dos Serviços</span>
+      <a href="/status-page"><img src="/logo.svg" alt="Go Ping Go" height="34" style="display:block" /></a>
+      <span id="pageSubtitle" class="muted">Status dos Serviços</span>
     </div>
     <div id="overall" class="banner operational">Carregando status...</div>
     <div id="services" class="list"></div>
+    <div id="incidentsSection" style="display:none">
+      <h2>Incidentes Recentes</h2>
+      <div id="incidents" class="list"></div>
+    </div>
     <footer id="updated">Powered by Go Ping Go</footer>
   </main>
   <script>
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function renderBars(days) {
+      if (!days || !days.length) return '';
+      return `
+        <div class="bars">${days.map(d => {
+          let cls = '';
+          if (d.total_checks > 0) cls = d.uptime_percent >= 99 ? 'ok' : d.uptime_percent >= 95 ? 'warn' : 'bad';
+          const tip = d.total_checks > 0 ? (d.date + ': ' + d.uptime_percent + '% uptime') : (d.date + ': sem dados');
+          return `<div class="bar ${cls}" title="${esc(tip)}"></div>`;
+        }).join('')}</div>
+        <div class="bars-meta"><span>30 dias atrás</span><span>Hoje</span></div>
+      `;
+    }
+
     async function load() {
-      const res = await fetch('/status');
+      const m = location.pathname.match(/^\/status-page\/([^/]+)$/);
+      const slug = m ? decodeURIComponent(m[1]) : null;
+      const endpoint = slug ? ('/status/' + encodeURIComponent(slug)) : '/status';
+      if (slug) {
+        document.getElementById('pageSubtitle').innerHTML = `<a href="/status-page">← Todos os serviços</a>`;
+      }
+
+      const res = await fetch(endpoint);
+      if (!res.ok) {
+        document.getElementById('overall').className = 'banner outage';
+        document.getElementById('overall').textContent = 'Serviço não encontrado ou não público.';
+        return;
+      }
       const data = await res.json();
       const banner = document.getElementById('overall');
       const labels = {
@@ -55,16 +98,51 @@
       if (!services.length) {
         list.innerHTML = '<div class="row muted">Nenhum serviço público configurado.</div>';
       } else {
-        list.innerHTML = services.map(s => `
+        list.innerHTML = services.map(s => {
+          const title = s.slug
+            ? `<a href="/status-page/${encodeURIComponent(s.slug)}"><strong>${esc(s.name)}</strong></a>`
+            : `<strong>${esc(s.name)}</strong>`;
+          const statusPill = s.in_maintenance
+            ? '<span class="pill maint">manutenção</span>'
+            : `<span class="pill ${esc(s.status)}">${esc(s.status)}</span>`;
+          const uptimeStr = s.uptime_30d != null ? `${s.uptime_30d}% (30d)` : 'N/A';
+          const badgeLink = s.slug
+            ? ` • <a href="/badge/${encodeURIComponent(s.slug)}.svg" target="_blank">Badge SVG</a>`
+            : '';
+          return `
           <div class="row">
-            <div>
-              <strong>${s.name}</strong><br/>
-              <span class="muted">Health Score: ${s.last_audit_score != null ? s.last_audit_score + '/100' : 'N/A'}</span>
+            <div class="row-top">
+              <div>
+                ${title}<br/>
+                <span class="muted">Uptime: ${uptimeStr} • Health Score: ${s.last_audit_score != null ? s.last_audit_score + '/100' : 'N/A'}${badgeLink}</span>
+              </div>
+              ${statusPill}
             </div>
-            <span class="pill ${s.status}">${s.status}</span>
+            ${renderBars(s.daily_uptime)}
+          </div>`;
+        }).join('');
+      }
+
+      const incSec = document.getElementById('incidentsSection');
+      const incList = document.getElementById('incidents');
+      const incidents = data.incidents || [];
+      if (incidents.length) {
+        incSec.style.display = 'block';
+        incList.innerHTML = incidents.map(i => `
+          <div class="row">
+            <div class="row-top">
+              <div>
+                <strong>${esc(i.target_name || 'Serviço')}</strong> — ${esc(i.cause)}<br/>
+                <span class="muted">Início: ${new Date(i.started_at).toLocaleString('pt-BR')}${i.duration_sec != null ? ' • Duração: ' + i.duration_sec + 's' : ''}</span>
+              </div>
+              <span class="pill ${esc(i.status)}">${esc(i.status)}</span>
+            </div>
           </div>
         `).join('');
+      } else {
+        incSec.style.display = 'none';
       }
+
       document.getElementById('updated').textContent =
         'Atualizado em ' + new Date(data.updated_at).toLocaleString('pt-BR') + ' • Powered by Go Ping Go';
     }
