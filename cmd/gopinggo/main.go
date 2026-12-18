@@ -1,0 +1,252 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/Luw17/go-ping-go/internal/api"
+	"github.com/Luw17/go-ping-go/internal/auditor"
+	"github.com/Luw17/go-ping-go/internal/config"
+	"github.com/Luw17/go-ping-go/internal/monitor"
+	"github.com/Luw17/go-ping-go/internal/notifier"
+	"github.com/Luw17/go-ping-go/internal/store/postgres"
+)
+
+var version = "dev"
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+
+	switch cmd {
+	case "serve":
+		if err := runServe(); err != nil {
+			fmt.Fprintf(os.Stderr, "gopinggo serve: %v\n", err)
+			os.Exit(1)
+		}
+	case "migrate":
+		if err := runMigrate(); err != nil {
+			fmt.Fprintf(os.Stderr, "gopinggo migrate: %v\n", err)
+			os.Exit(1)
+		}
+	case "audit":
+		if err := runAuditCLI(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "gopinggo audit: %v\n", err)
+			os.Exit(1)
+		}
+	case "version", "-v", "--version":
+		fmt.Printf("gopinggo %s\n", version)
+	default:
+		fmt.Fprintf(os.Stderr, "usage: gopinggo [serve|migrate|audit <url> [--json]|version]\n")
+		os.Exit(2)
+	}
+}
+
+func runServe() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	logger := newLogger(cfg.LogLevel)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := postgres.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("run migrations: %w", err)
+	}
+	logger.Info("database ready and migrations applied")
+
+	targetRepo := postgres.NewTargetRepo(pool)
+	checkRepo := postgres.NewCheckRepo(pool)
+	incidentRepo := postgres.NewIncidentRepo(pool)
+	auditRepo := postgres.NewAuditRepo(pool)
+	alertRepo := postgres.NewAlertChannelRepo(pool)
+
+	dispatcher := notifier.NewDispatcher(logger, alertRepo)
+
+	prober := monitor.NewHTTPProber()
+	evaluator := monitor.NewEvaluator(
+		logger,
+		prober,
+		targetRepo,
+		checkRepo,
+		incidentRepo,
+		dispatcher,
+		cfg.SSLAlertDays,
+	)
+	monitorScheduler := monitor.NewScheduler(
+		logger,
+		targetRepo,
+		checkRepo,
+		evaluator,
+		cfg.MonitorWorkers,
+		cfg.CheckRetentionDays,
+	)
+
+	auditEngine := auditor.NewEngine()
+	auditService := auditor.NewService(logger, auditEngine, targetRepo, auditRepo, dispatcher)
+	auditScheduler := auditor.NewScheduler(logger, targetRepo, auditService)
+
+	var bgWG sync.WaitGroup
+	bgWG.Add(3)
+	go func() {
+		defer bgWG.Done()
+		dispatcher.Run(ctx)
+	}()
+	go func() {
+		defer bgWG.Done()
+		monitorScheduler.Run(ctx)
+	}()
+	go func() {
+		defer bgWG.Done()
+		auditScheduler.Run(ctx)
+	}()
+
+	apiServer := api.NewServer(api.Dependencies{
+		Logger:        logger,
+		APIKey:        cfg.APIKey,
+		Health:        pool,
+		Targets:       targetRepo,
+		Checks:        checkRepo,
+		Incidents:     incidentRepo,
+		Audits:        auditRepo,
+		AuditRunner:   auditService,
+		AlertChannels: alertRepo,
+		AlertTester:   dispatcher,
+	})
+	httpServer := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           apiServer.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("gopinggo listening", "addr", cfg.Addr)
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	var serveErr error
+	select {
+	case serveErr = <-errCh:
+		stop()
+	case <-ctx.Done():
+		logger.Info("shutting down gracefully")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		serveErr = httpServer.Shutdown(shutdownCtx)
+	}
+
+	bgWG.Wait()
+	return serveErr
+}
+
+func runMigrate() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	pool, err := postgres.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		return err
+	}
+
+	fmt.Println("migrations applied successfully")
+	return nil
+}
+
+func runAuditCLI(args []string) error {
+	var targetURL string
+	asJSON := false
+	for _, a := range args {
+		if a == "--json" {
+			asJSON = true
+			continue
+		}
+		if targetURL == "" {
+			targetURL = a
+		}
+	}
+	if targetURL == "" {
+		return fmt.Errorf("usage: gopinggo audit <url> [--json]")
+	}
+
+	engine := auditor.NewEngine()
+	report, err := engine.Run(context.Background(), targetURL, nil)
+	if err != nil {
+		return err
+	}
+
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(report)
+	}
+
+	fmt.Printf("Go Ping Go Audit: %s\n", report.Network.FinalURL)
+	fmt.Printf("Status: HTTP %d | HTTPS: %v | Tempo: %dms\n", report.Network.StatusCode, report.Network.UsesHTTPS, report.DurationMS)
+	fmt.Printf("Health Score: %d/100 (Rede: %d | Segurança: %d | SEO: %d)\n",
+		report.HealthScore, report.NetworkScore, report.SecurityScore, report.SEOScore)
+	if len(report.Findings) == 0 {
+		fmt.Println("Nenhum problema encontrado.")
+		return nil
+	}
+	fmt.Printf("\nAchados (%d):\n", len(report.Findings))
+	for _, f := range report.Findings {
+		fmt.Printf("  [%s] (%s) %s\n", strings.ToUpper(string(f.Severity)), f.Pillar, f.Message)
+	}
+	return nil
+}
+
+func newLogger(level string) *slog.Logger {
+	var lvl slog.Level
+	switch strings.ToLower(level) {
+	case "debug":
+		lvl = slog.LevelDebug
+	case "warn":
+		lvl = slog.LevelWarn
+	case "error":
+		lvl = slog.LevelError
+	default:
+		lvl = slog.LevelInfo
+	}
+
+	return slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: lvl,
+	}))
+}
