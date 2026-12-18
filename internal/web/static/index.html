@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Go Ping Go — Monitor de Uptime, Saúde Técnica e SEO</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #18223d;
+      --border: #243254;
+      --text: #e6ecf8;
+      --muted: #8ea0c5;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    input, select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    button, .btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.secondary, .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    button.danger { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    main { max-width: 1180px; margin: 24px auto; padding: 0 20px 60px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.82rem; }
+    .kpi-val { font-size: 1.6rem; font-weight: 700; margin-top: 4px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab { background: var(--panel); border: 1px solid var(--border); color: var(--muted); }
+    .tab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 18px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .pill.up, .pill.resolved { background: rgba(34, 197, 94, 0.15); color: #86efac; }
+    .pill.down, .pill.open, .pill.critical { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+    .pill.unknown, .pill.info { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .pill.warning, .pill.degraded { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hidden { display: none !important; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+    }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; color: var(--muted); }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot"></span> Go Ping Go</div>
+    <div class="toolbar">
+      <a class="btn secondary" href="/status-page" target="_blank">Status Page</a>
+      <input id="apiKeyInput" type="password" placeholder="API Key (GOPINGGO_API_KEY)" />
+      <button class="secondary" onclick="saveKey()">Conectar</button>
+      <button onclick="openTargetModal()">+ Novo Alvo</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="errorBanner" class="banner hidden"></div>
+
+    <section class="kpis">
+      <div class="kpi"><div class="kpi-label">Alvos Monitorados</div><div id="kpiTotal" class="kpi-val">-</div></div>
+      <div class="kpi"><div class="kpi-label">Online (UP)</div><div id="kpiUp" class="kpi-val" style="color:var(--green)">-</div></div>
+      <div class="kpi"><div class="kpi-label">Offline (DOWN)</div><div id="kpiDown" class="kpi-val" style="color:var(--red)">-</div></div>
+      <div class="kpi"><div class="kpi-label">Health Score Médio</div><div id="kpiScore" class="kpi-val">-</div></div>
+      <div class="kpi"><div class="kpi-label">Incidentes Abertos</div><div id="kpiIncidents" class="kpi-val">-</div></div>
+    </section>
+
+    <div class="tabs">
+      <button id="tabTargets" class="tab active" onclick="switchTab('targets')">Alvos</button>
+      <button id="tabIncidents" class="tab" onclick="switchTab('incidents')">Incidentes</button>
+      <button id="tabAlerts" class="tab" onclick="switchTab('alerts')">Canais de Alerta</button>
+      <button class="secondary" style="margin-left:auto" onclick="refreshAll()">Atualizar</button>
+    </div>
+
+    <section id="panelTargets" class="card">
+      <div class="card-header">
+        <strong>Alvos Monitorados</strong>
+        <span class="muted">Atualização automática a cada 15s</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Alvo</th>
+            <th>Status</th>
+            <th>Health Score</th>
+            <th>SSL Expira</th>
+            <th>Último Check</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="targetsBody">
+          <tr><td colspan="6" class="muted">Conecte-se com sua API Key para carregar os alvos.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="panelIncidents" class="card hidden">
+      <div class="card-header"><strong>Incidentes Recentes</strong></div>
+      <table>
+        <thead>
+          <tr><th>Status</th><th>Target ID</th><th>Causa</th><th>Início</th><th>Duração</th></tr>
+        </thead>
+        <tbody id="incidentsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="panelAlerts" class="card hidden">
+      <div class="card-header">
+        <strong>Canais de Alerta</strong>
+        <button onclick="openAlertModal()">+ Novo Canal</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Nome</th><th>Tipo</th><th>Eventos</th><th>Último Envio</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="alertsBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- Modal Novo Alvo -->
+  <div id="targetModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Novo Alvo</strong>
+        <button class="secondary" onclick="closeModal('targetModal')">Fechar</button>
+      </div>
+      <form id="targetForm" class="form-grid" onsubmit="createTarget(event)">
+        <label class="full">Nome<input name="name" required placeholder="Ex.: Meu Blog" /></label>
+        <label class="full">URL<input name="url" type="url" required placeholder="https://luw17.online" /></label>
+        <label>Intervalo (seg)<input name="check_interval_sec" type="number" value="60" min="10" /></label>
+        <label>Status Esperado<input name="expected_status" type="number" value="200" /></label>
+        <label>Retries<input name="retry_count" type="number" value="2" min="0" max="5" /></label>
+        <label>Público na Status Page
+          <select name="is_public"><option value="false">Não</option><option value="true">Sim</option></select>
+        </label>
+        <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+          <button type="button" class="secondary" onclick="closeModal('targetModal')">Cancelar</button>
+          <button type="submit">Salvar Alvo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Novo Canal -->
+  <div id="alertModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Novo Canal de Alerta</strong>
+        <button class="secondary" onclick="closeModal('alertModal')">Fechar</button>
+      </div>
+      <form id="alertForm" class="form-grid" onsubmit="createAlertChannel(event)">
+        <label>Nome<input name="name" required placeholder="Ex.: Discord Ops" /></label>
+        <label>Tipo
+          <select name="type" onchange="updateAlertConfigHint(this.value)">
+            <option value="webhook">Webhook</option>
+            <option value="discord">Discord</option>
+            <option value="telegram">Telegram</option>
+            <option value="email">Email (SMTP)</option>
+          </select>
+        </label>
+        <label class="full">Config (JSON)
+          <textarea id="alertConfigInput" name="config" rows="4" required>{"url": "https://webhook.site/..."}</textarea>
+        </label>
+        <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+          <button type="button" class="secondary" onclick="closeModal('alertModal')">Cancelar</button>
+          <button type="submit">Criar Canal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Relatório / Detalhes -->
+  <div id="detailModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <strong id="detailTitle">Detalhes</strong>
+        <button class="secondary" onclick="closeModal('detailModal')">Fechar</button>
+      </div>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <script>
+    const keyInput = document.getElementById('apiKeyInput');
+    keyInput.value = localStorage.getItem('gopinggo_api_key') || '';
+
+    function saveKey() {
+      localStorage.setItem('gopinggo_api_key', keyInput.value.trim());
+      refreshAll();
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const key = localStorage.getItem('gopinggo_api_key') || '';
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+      if (key) headers['Authorization'] = 'Bearer ' + key;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      if (res.status === 204) return null;
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+      return body;
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errorBanner');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function fmtDate(v) {
+      if (!v) return '-';
+      return new Date(v).toLocaleString('pt-BR');
+    }
+
+    function scoreBadge(score) {
+      if (score === null || score === undefined) return '<span class="pill unknown">N/A</span>';
+      const cls = score >= 80 ? 'up' : score >= 50 ? 'warning' : 'down';
+      return `<span class="pill ${cls}">${score}/100</span>`;
+    }
+
+    async function refreshAll() {
+      try {
+        showError('');
+        const [tRes, iRes, aRes] = await Promise.all([
+          apiFetch('/api/v1/targets'),
+          apiFetch('/api/v1/incidents?limit=50'),
+          apiFetch('/api/v1/alert-channels')
+        ]);
+        const targets = tRes.data || [];
+        const incidents = iRes.data || [];
+        const alerts = aRes.data || [];
+
+        document.getElementById('kpiTotal').textContent = targets.length;
+        document.getElementById('kpiUp').textContent = targets.filter(t => t.current_status === 'up').length;
+        document.getElementById('kpiDown').textContent = targets.filter(t => t.current_status === 'down').length;
+        const scored = targets.filter(t => t.last_audit_score !== null && t.last_audit_score !== undefined);
+        document.getElementById('kpiScore').textContent = scored.length
+          ? Math.round(scored.reduce((a, b) => a + b.last_audit_score, 0) / scored.length) + '/100'
+          : '-';
+        document.getElementById('kpiIncidents').textContent = incidents.filter(i => i.status === 'open').length;
+
+        renderTargets(targets);
+        renderIncidents(incidents);
+        renderAlerts(alerts);
+      } catch (err) {
+        showError('Erro ao carregar dados: ' + err.message);
+      }
+    }
+
+    function renderTargets(targets) {
+      const tbody = document.getElementById('targetsBody');
+      if (!targets.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhum alvo cadastrado. Clique em "+ Novo Alvo".</td></tr>';
+        return;
+      }
+      tbody.innerHTML = targets.map(t => `
+        <tr>
+          <td>
+            <strong>${escapeHtml(t.name)}</strong><br/>
+            <span class="muted">${escapeHtml(t.url)}</span>
+          </td>
+          <td><span class="pill ${t.current_status}">${t.current_status}</span></td>
+          <td>${scoreBadge(t.last_audit_score)}</td>
+          <td class="muted">${t.ssl_expires_at ? new Date(t.ssl_expires_at).toLocaleDateString('pt-BR') : '-'}</td>
+          <td class="muted">${fmtDate(t.last_checked_at)}</td>
+          <td class="actions">
+            <button class="secondary" onclick="runAudit('${t.id}', '${escapeHtml(t.name)}')">Auditar</button>
+            <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeHtml(t.name)}')">Detalhes</button>
+            <button class="danger" onclick="deleteTarget('${t.id}')">Excluir</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderIncidents(incidents) {
+      const tbody = document.getElementById('incidentsBody');
+      if (!incidents.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Nenhum incidente registrado.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = incidents.map(i => `
+        <tr>
+          <td><span class="pill ${i.status}">${i.status}</span></td>
+          <td class="muted">${i.target_id.slice(0, 8)}…</td>
+          <td>${escapeHtml(i.cause)}</td>
+          <td class="muted">${fmtDate(i.started_at)}</td>
+          <td class="muted">${i.duration_sec != null ? i.duration_sec + 's' : 'em aberto'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderAlerts(alerts) {
+      const tbody = document.getElementById('alertsBody');
+      if (!alerts.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Nenhum canal configurado.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = alerts.map(a => `
+        <tr>
+          <td><strong>${escapeHtml(a.name)}</strong></td>
+          <td><span class="pill info">${a.type}</span></td>
+          <td class="muted">${(a.events || []).join(', ')}</td>
+          <td class="muted">${fmtDate(a.last_sent_at)}${a.last_error ? '<br/><span style="color:#fca5a5">' + escapeHtml(a.last_error) + '</span>' : ''}</td>
+          <td class="actions">
+            <button class="secondary" onclick="testAlert('${a.id}')">Testar</button>
+            <button class="danger" onclick="deleteAlert('${a.id}')">Excluir</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function createTarget(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await apiFetch('/api/v1/targets', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            url: fd.get('url'),
+            check_interval_sec: Number(fd.get('check_interval_sec')),
+            expected_status: Number(fd.get('expected_status')),
+            retry_count: Number(fd.get('retry_count')),
+            is_public: fd.get('is_public') === 'true'
+          })
+        });
+        e.target.reset();
+        closeModal('targetModal');
+        refreshAll();
+      } catch (err) {
+        alert('Erro: ' + err.message);
+      }
+    }
+
+    async function deleteTarget(id) {
+      if (!confirm('Excluir este alvo e seu histórico?')) return;
+      await apiFetch('/api/v1/targets/' + id, { method: 'DELETE' });
+      refreshAll();
+    }
+
+    async function runAudit(id, name) {
+      openDetailModal('Auditando ' + name + '...', '<p class="muted">Executando auditoria de rede, segurança e SEO...</p>');
+      try {
+        const res = await apiFetch('/api/v1/targets/' + id + '/audits', { method: 'POST' });
+        const a = res.data;
+        const rep = a.report || {};
+        const findings = (rep.findings || []).map(f =>
+          `<li><span class="pill ${f.severity}">${f.severity}</span> <strong>[${f.pillar}]</strong> ${escapeHtml(f.message)}</li>`
+        ).join('') || '<li class="muted">Nenhum problema encontrado.</li>';
+        const regs = (a.regressions || []).map(r =>
+          `<li><span class="pill ${r.severity}">${r.severity}</span> ${escapeHtml(r.message)}</li>`
+        ).join('');
+
+        document.getElementById('detailContent').innerHTML = `
+          <p><strong>Health Score:</strong> ${scoreBadge(a.health_score)}
+             &nbsp;Rede: <strong>${a.network_score ?? '-'}</strong>
+             &nbsp;|&nbsp;Segurança: <strong>${a.security_score ?? '-'}</strong>
+             &nbsp;|&nbsp;SEO: <strong>${a.seo_score ?? '-'}</strong></p>
+          ${regs ? '<h4>Regressões Detectadas</h4><ul>' + regs + '</ul>' : ''}
+          <h4>Achados</h4>
+          <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${findings}</ul>
+          <h4>Relatório JSON</h4>
+          <pre>${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
+        `;
+        refreshAll();
+      } catch (err) {
+        document.getElementById('detailContent').innerHTML = `<p style="color:#fca5a5">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    async function showTargetDetail(id, name) {
+      openDetailModal('Detalhes — ' + name, '<p class="muted">Carregando...</p>');
+      try {
+        const [uRes, cRes, aRes] = await Promise.all([
+          apiFetch('/api/v1/targets/' + id + '/uptime?hours=24'),
+          apiFetch('/api/v1/targets/' + id + '/checks?limit=15'),
+          apiFetch('/api/v1/targets/' + id + '/audits?limit=5')
+        ]);
+        const u = uRes.data;
+        const checks = (cRes.data || []).map(c =>
+          `<tr><td><span class="pill ${c.status}">${c.status}</span></td><td>${c.status_code ?? '-'}</td><td>${c.ttfb_ms ?? '-'} ms</td><td>${c.total_ms ?? '-'} ms</td><td class="muted">${fmtDate(c.checked_at)}</td></tr>`
+        ).join('') || '<tr><td colspan="5" class="muted">Sem checks ainda.</td></tr>';
+        const audits = (aRes.data || []).map(a =>
+          `<li>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} (${a.trigger_type})</li>`
+        ).join('') || '<li class="muted">Sem auditorias ainda.</li>';
+
+        document.getElementById('detailContent').innerHTML = `
+          <p><strong>Uptime 24h:</strong> ${u.uptime_percent}% (${u.up_checks}/${u.total_checks} checks)
+             &nbsp;|&nbsp;<strong>TTFB médio:</strong> ${u.avg_ttfb_ms ? Math.round(u.avg_ttfb_ms) + ' ms' : '-'}</p>
+          <h4>Últimos Checks</h4>
+          <table><thead><tr><th>Status</th><th>HTTP</th><th>TTFB</th><th>Total</th><th>Quando</th></tr></thead><tbody>${checks}</tbody></table>
+          <h4>Últimas Auditorias</h4>
+          <ul>${audits}</ul>
+        `;
+      } catch (err) {
+        document.getElementById('detailContent').innerHTML = `<p style="color:#fca5a5">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    function updateAlertConfigHint(type) {
+      const hints = {
+        webhook: '{"url": "https://webhook.site/..."}',
+        discord: '{"webhook_url": "https://discord.com/api/webhooks/..."}',
+        telegram: '{"bot_token": "123456:ABC...", "chat_id": "-100..."}',
+        email: '{"host": "smtp.gmail.com", "port": 587, "username": "...", "password": "...", "from": "alerts@luw17.online", "to": ["voce@email.com"]}'
+      };
+      document.getElementById('alertConfigInput').value = hints[type] || '{}';
+    }
+
+    async function createAlertChannel(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const cfg = JSON.parse(fd.get('config'));
+        await apiFetch('/api/v1/alert-channels', {
+          method: 'POST',
+          body: JSON.stringify({ name: fd.get('name'), type: fd.get('type'), config: cfg })
+        });
+        e.target.reset();
+        closeModal('alertModal');
+        refreshAll();
+      } catch (err) {
+        alert('Erro: ' + err.message);
+      }
+    }
+
+    async function testAlert(id) {
+      try {
+        await apiFetch('/api/v1/alert-channels/' + id + '/test', { method: 'POST' });
+        alert('Teste enviado com sucesso!');
+        refreshAll();
+      } catch (err) {
+        alert('Falha no teste: ' + err.message);
+      }
+    }
+
+    async function deleteAlert(id) {
+      if (!confirm('Excluir este canal de alerta?')) return;
+      await apiFetch('/api/v1/alert-channels/' + id, { method: 'DELETE' });
+      refreshAll();
+    }
+
+    function switchTab(tab) {
+      ['targets', 'incidents', 'alerts'].forEach(t => {
+        document.getElementById('panel' + cap(t)).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab' + cap(t)).classList.toggle('active', t === tab);
+      });
+    }
+    function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+    function openTargetModal() { document.getElementById('targetModal').classList.remove('hidden'); }
+    function openAlertModal() { document.getElementById('alertModal').classList.remove('hidden'); }
+    function openDetailModal(title, html) {
+      document.getElementById('detailTitle').textContent = title;
+      document.getElementById('detailContent').innerHTML = html;
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 15000);
+  </script>
+</body>
+</html>

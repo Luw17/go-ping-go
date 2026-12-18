@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Status Page — Go Ping Go</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121a2f; --border:#243254; --text:#e6ecf8; --muted:#8ea0c5; --green:#22c55e; --red:#ef4444; --yellow:#f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width: 760px; margin: 40px auto; padding: 0 20px; }
+    .banner { padding: 18px 22px; border-radius: 12px; margin-bottom: 24px; font-weight: 700; font-size: 1.1rem; border: 1px solid var(--border); }
+    .banner.operational { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.4); color: #86efac; }
+    .banner.degraded { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.4); color: #fcd34d; }
+    .banner.outage { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+    .list { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .row { display:flex; justify-content:space-between; align-items:center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .row:last-child { border-bottom:none; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
+    .pill.up { background: rgba(34,197,94,0.15); color: #86efac; }
+    .pill.down { background: rgba(239,68,68,0.15); color: #fca5a5; }
+    .pill.unknown { background: rgba(148,163,184,0.18); color: #cbd5e1; }
+    footer { margin-top: 24px; text-align: center; color: var(--muted); font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 style="margin:0 0 16px">Status dos Serviços</h1>
+    <div id="overall" class="banner operational">Carregando status...</div>
+    <div id="services" class="list"></div>
+    <footer id="updated">Powered by Go Ping Go</footer>
+  </main>
+  <script>
+    async function load() {
+      const res = await fetch('/status');
+      const data = await res.json();
+      const banner = document.getElementById('overall');
+      const labels = {
+        operational: 'Todos os sistemas operacionais',
+        degraded: 'Degradação parcial detectada',
+        outage: 'Incidente em andamento'
+      };
+      banner.className = 'banner ' + (data.status || 'operational');
+      banner.textContent = labels[data.status] || data.status;
+
+      const list = document.getElementById('services');
+      const services = data.services || [];
+      if (!services.length) {
+        list.innerHTML = '<div class="row muted">Nenhum serviço público configurado.</div>';
+      } else {
+        list.innerHTML = services.map(s => `
+          <div class="row">
+            <div>
+              <strong>${s.name}</strong><br/>
+              <span class="muted">Health Score: ${s.last_audit_score != null ? s.last_audit_score + '/100' : 'N/A'}</span>
+            </div>
+            <span class="pill ${s.status}">${s.status}</span>
+          </div>
+        `).join('');
+      }
+      document.getElementById('updated').textContent =
+        'Atualizado em ' + new Date(data.updated_at).toLocaleString('pt-BR') + ' • Powered by Go Ping Go';
+    }
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>

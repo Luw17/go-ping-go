@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
+	"github.com/Luw17/go-ping-go/internal/web"
 )
 
 // HealthChecker verifies backing dependencies (e.g., PostgreSQL).
@@ -69,7 +70,8 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
-	// Public routes
+	// Public routes & embedded UI
+	web.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /health", s.handleHealth)
 	s.mux.HandleFunc("GET /status", s.handlePublicStatus)
 
