@@ -127,3 +127,23 @@ type NotificationEvent struct {
 type EventPublisher interface {
 	Publish(ctx context.Context, event NotificationEvent)
 }
+
+// AlertChannelInput holds mutable fields for creating or updating an alert channel.
+type AlertChannelInput struct {
+	Name     string
+	Type     AlertChannelType
+	Config   []byte
+	Events   []AlertEvent
+	IsActive bool
+}
+
+// AlertChannelRepository manages pluggable alert channels.
+type AlertChannelRepository interface {
+	Create(ctx context.Context, in AlertChannelInput) (AlertChannel, error)
+	GetByID(ctx context.Context, id string) (AlertChannel, error)
+	List(ctx context.Context) ([]AlertChannel, error)
+	ListActiveForEvent(ctx context.Context, event AlertEvent) ([]AlertChannel, error)
+	Update(ctx context.Context, id string, in AlertChannelInput) (AlertChannel, error)
+	Delete(ctx context.Context, id string) error
+	RecordDelivery(ctx context.Context, id string, sentAt time.Time, errMsg *string) error
+}
