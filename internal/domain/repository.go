@@ -1,0 +1,117 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var (
+	ErrNotFound = errors.New("resource not found")
+	ErrConflict = errors.New("resource conflict")
+)
+
+// CreateTargetInput holds fields required to create a new monitored target.
+type CreateTargetInput struct {
+	Name               string
+	URL                string
+	Slug               *string
+	Method             string
+	ExpectedStatus     int
+	Headers            map[string]string
+	TimeoutMS          int
+	CheckIntervalSec   int
+	RetryCount         int
+	RetryDelaySec      int
+	AuditEnabled       bool
+	AuditIntervalHours int
+	IsActive           bool
+	IsPublic           bool
+}
+
+// UpdateTargetInput holds mutable fields for updating a target.
+type UpdateTargetInput struct {
+	Name               string
+	URL                string
+	Slug               *string
+	Method             string
+	ExpectedStatus     int
+	Headers            map[string]string
+	TimeoutMS          int
+	CheckIntervalSec   int
+	RetryCount         int
+	RetryDelaySec      int
+	AuditEnabled       bool
+	AuditIntervalHours int
+	IsActive           bool
+	IsPublic           bool
+}
+
+// TargetCheckStateUpdate updates the operational cache fields on a target after a check.
+type TargetCheckStateUpdate struct {
+	TargetID            string
+	Status              TargetStatus
+	ConsecutiveFailures int
+	LastCheckedAt       time.Time
+	NextCheckAt         time.Time
+	SSLExpiresAt        *time.Time
+}
+
+// UptimeSummary summarizes availability and latency for a target over a time window.
+type UptimeSummary struct {
+	TargetID       string   `json:"target_id"`
+	WindowHours    int      `json:"window_hours"`
+	TotalChecks    int      `json:"total_checks"`
+	UpChecks       int      `json:"up_checks"`
+	DownChecks     int      `json:"down_checks"`
+	UptimePercent  float64  `json:"uptime_percent"`
+	AvgTTFBMS      *float64 `json:"avg_ttfb_ms,omitempty"`
+	AvgTotalMS     *float64 `json:"avg_total_ms,omitempty"`
+	LastCheckedAt  *time.Time `json:"last_checked_at,omitempty"`
+}
+
+// TargetRepository manages monitored targets.
+type TargetRepository interface {
+	Create(ctx context.Context, in CreateTargetInput) (Target, error)
+	GetByID(ctx context.Context, id string) (Target, error)
+	List(ctx context.Context) ([]Target, error)
+	ListPublic(ctx context.Context) ([]Target, error)
+	Update(ctx context.Context, id string, in UpdateTargetInput) (Target, error)
+	Delete(ctx context.Context, id string) error
+
+	// ClaimDueForCheck atomically fetches active targets due for checking
+	// and bumps their next_check_at so concurrent workers don't double-probe.
+	ClaimDueForCheck(ctx context.Context, limit int) ([]Target, error)
+	UpdateCheckState(ctx context.Context, state TargetCheckStateUpdate) error
+	MarkSSLAlertSent(ctx context.Context, targetID string, sentAt time.Time) error
+}
+
+// CheckRepository stores and queries uptime check history.
+type CheckRepository interface {
+	Create(ctx context.Context, check Check) (Check, error)
+	ListByTarget(ctx context.Context, targetID string, limit int) ([]Check, error)
+	SummaryByTarget(ctx context.Context, targetID string, since time.Time, windowHours int) (UptimeSummary, error)
+	DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
+// IncidentRepository manages outage windows.
+type IncidentRepository interface {
+	Open(ctx context.Context, targetID, cause string, startedAt time.Time) (Incident, bool, error)
+	ResolveOpen(ctx context.Context, targetID string, resolvedAt time.Time) (*Incident, error)
+	ListByTarget(ctx context.Context, targetID string, limit int) ([]Incident, error)
+	ListRecent(ctx context.Context, limit int) ([]Incident, error)
+}
+
+// NotificationEvent is emitted by core engines (monitor, auditor) on state transitions.
+type NotificationEvent struct {
+	Type       AlertEvent
+	Target     Target
+	Incident   *Incident
+	Message    string
+	OccurredAt time.Time
+}
+
+// EventPublisher decouples core engines from the concrete notifier implementation.
+type EventPublisher interface {
+	Publish(ctx context.Context, event NotificationEvent)
+}

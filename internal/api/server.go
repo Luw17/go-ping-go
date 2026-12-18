@@ -3,12 +3,13 @@ package api
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"strings"
 	"time"
+
+	"github.com/Luw17/go-ping-go/internal/domain"
 )
 
 // HealthChecker verifies backing dependencies (e.g., PostgreSQL).
@@ -16,20 +17,36 @@ type HealthChecker interface {
 	Ping(ctx context.Context) error
 }
 
-// Server exposes the Go Ping Go HTTP API using stdlib net/http.
-type Server struct {
-	logger *slog.Logger
-	apiKey string
-	health HealthChecker
-	mux    *http.ServeMux
+// Dependencies groups repositories and services required by the HTTP server.
+type Dependencies struct {
+	Logger    *slog.Logger
+	APIKey    string
+	Health    HealthChecker
+	Targets   domain.TargetRepository
+	Checks    domain.CheckRepository
+	Incidents domain.IncidentRepository
 }
 
-func NewServer(logger *slog.Logger, apiKey string, health HealthChecker) *Server {
+// Server exposes the Go Ping Go HTTP API using stdlib net/http.
+type Server struct {
+	logger    *slog.Logger
+	apiKey    string
+	health    HealthChecker
+	targets   domain.TargetRepository
+	checks    domain.CheckRepository
+	incidents domain.IncidentRepository
+	mux       *http.ServeMux
+}
+
+func NewServer(deps Dependencies) *Server {
 	s := &Server{
-		logger: logger,
-		apiKey: apiKey,
-		health: health,
-		mux:    http.NewServeMux(),
+		logger:    deps.Logger,
+		apiKey:    deps.APIKey,
+		health:    deps.Health,
+		targets:   deps.Targets,
+		checks:    deps.Checks,
+		incidents: deps.Incidents,
+		mux:       http.NewServeMux(),
 	}
 	s.routes()
 	return s
@@ -42,12 +59,23 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes() {
 	// Public routes
 	s.mux.HandleFunc("GET /health", s.handleHealth)
+	s.mux.HandleFunc("GET /status", s.handlePublicStatus)
 
-	// Protected API v1 routes (placeholder ready for target/audit/incident/alert handlers)
+	// Protected API v1 routes
 	apiMux := http.NewServeMux()
 	apiMux.HandleFunc("GET /api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "pong"})
 	})
+	apiMux.HandleFunc("GET /api/v1/targets", s.handleListTargets)
+	apiMux.HandleFunc("POST /api/v1/targets", s.handleCreateTarget)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}", s.handleGetTarget)
+	apiMux.HandleFunc("PUT /api/v1/targets/{id}", s.handleUpdateTarget)
+	apiMux.HandleFunc("DELETE /api/v1/targets/{id}", s.handleDeleteTarget)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}/checks", s.handleListTargetChecks)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}/uptime", s.handleTargetUptime)
+	apiMux.HandleFunc("GET /api/v1/targets/{id}/incidents", s.handleListTargetIncidents)
+	apiMux.HandleFunc("GET /api/v1/incidents", s.handleListIncidents)
+
 	s.mux.Handle("/api/v1/", s.apiKeyAuth(apiMux))
 }
 
@@ -79,9 +107,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 					"path", r.URL.Path,
 					"stack", string(debug.Stack()),
 				)
-				writeJSON(w, http.StatusInternalServerError, map[string]string{
-					"error": "internal server error",
-				})
+				writeError(w, http.StatusInternalServerError, "internal server error")
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -115,9 +141,7 @@ func (s *Server) apiKeyAuth(next http.Handler) http.Handler {
 		}
 
 		if subtle.ConstantTimeCompare([]byte(token), []byte(s.apiKey)) != 1 {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{
-				"error": "unauthorized",
-			})
+			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 
@@ -133,10 +157,4 @@ type statusRecorder struct {
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
 	r.ResponseWriter.WriteHeader(code)
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
 }
