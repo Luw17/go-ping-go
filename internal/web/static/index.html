@@ -555,9 +555,37 @@
         ${regs ? '<h4>Regressões Detectadas</h4><ul>' + regs + '</ul>' : ''}
         <h4>Achados</h4>
         <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px">${findings}</ul>
-        <h4>Relatório JSON</h4>
-        <pre>${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;margin-bottom:8px">
+          <h4 style="margin:0">Relatório JSON</h4>
+          <button id="copyAuditJsonBtn" class="secondary" onclick="copyAuditJSON()">Copiar JSON</button>
+        </div>
+        <pre id="auditJsonPre">${escapeHtml(JSON.stringify(rep, null, 2))}</pre>
       `;
+    }
+
+    async function copyAuditJSON() {
+      const pre = document.getElementById('auditJsonPre');
+      const btn = document.getElementById('copyAuditJsonBtn');
+      if (!pre || !btn) return;
+      const text = pre.textContent || '';
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        btn.textContent = '✓ Copiado!';
+        setTimeout(() => { btn.textContent = 'Copiar JSON'; }, 1500);
+      } catch (err) {
+        alert('Erro ao copiar JSON: ' + err.message);
+      }
     }
 
     async function downloadAuditPDF(auditId, name) {
