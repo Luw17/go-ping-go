@@ -68,7 +68,7 @@
     main { max-width: 1220px; margin: 24px auto; padding: 0 20px 60px; }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 14px;
       margin-bottom: 22px;
     }
@@ -143,6 +143,8 @@
     }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
     .form-grid .full { grid-column: 1 / -1; }
+    .form-grid label { min-width: 0; }
+    .form-grid input:not([type="checkbox"]), .form-grid select, .form-grid textarea { width: 100%; min-width: 0; }
     label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
     .check-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
     .check-row label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
@@ -169,6 +171,22 @@
       border-radius: 8px;
       overflow-x: auto;
       font-size: 0.8rem;
+    }
+    @media (max-width: 1024px) {
+      .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      header { padding: 12px 14px; }
+      main { padding: 0 12px 48px; margin-top: 16px; }
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .kpi { padding: 12px; }
+      .kpi-val { font-size: 1.35rem; }
+      .form-grid { grid-template-columns: 1fr; }
+      .modal-backdrop { padding: 10px; }
+      .modal { padding: 14px; }
+      th, td { padding: 8px 8px; font-size: 0.82rem; }
+      .hide-sm { display: none; }
+      .actions button { padding: 5px 8px; font-size: 0.78rem; }
     }
   </style>
 </head>
@@ -217,9 +235,9 @@
           <tr>
             <th>Alvo</th>
             <th>Status</th>
-            <th>Health Score</th>
-            <th>SSL Expira</th>
-            <th>Último Check</th>
+            <th class="hide-sm">Health Score</th>
+            <th class="hide-sm">SSL Expira</th>
+            <th class="hide-sm">Último Check</th>
             <th>Ações</th>
           </tr>
         </thead>
@@ -233,7 +251,7 @@
       <div class="card-header"><strong>Incidentes Recentes</strong></div>
       <table>
         <thead>
-          <tr><th>Status</th><th>Alvo</th><th>Causa</th><th>Início</th><th>Duração</th></tr>
+          <tr><th>Status</th><th>Alvo</th><th>Causa</th><th class="hide-sm">Início</th><th class="hide-sm">Duração</th></tr>
         </thead>
         <tbody id="incidentsBody"></tbody>
       </table>
@@ -246,7 +264,7 @@
       </div>
       <table>
         <thead>
-          <tr><th>Nome</th><th>Tipo</th><th>Escopo / Eventos</th><th>Último Envio</th><th>Ações</th></tr>
+          <tr><th>Nome</th><th>Tipo</th><th class="hide-sm">Escopo / Eventos</th><th class="hide-sm">Último Envio</th><th>Ações</th></tr>
         </thead>
         <tbody id="alertsBody"></tbody>
       </table>
@@ -255,13 +273,14 @@
 
   <!-- Modal Criar / Editar Alvo -->
   <div id="targetModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="targetModalTitle">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <strong id="targetModalTitle">Novo Alvo</strong>
         <button class="secondary" onclick="closeModal('targetModal')">Fechar</button>
       </div>
       <form id="targetForm" class="form-grid" onsubmit="saveTarget(event)">
         <input type="hidden" name="id" />
+        <input type="hidden" name="retry_delay_sec" value="5" />
         <label>Nome<input name="name" required placeholder="Ex.: Meu Blog" /></label>
         <label>Tipo de Check
           <select name="target_type" onchange="updateTargetTypeHint(this.value)">
@@ -274,7 +293,7 @@
         <label class="full"><span id="targetUrlLabel">URL</span><input name="url" placeholder="https://luw17.online" /></label>
         <label>Slug (Status Page / Badge)<input name="slug" placeholder="ex.: meu-blog" /></label>
         <label>Tags (separadas por vírgula)<input name="tags" placeholder="prod, blog, vps" /></label>
-        <label>Método HTTP
+        <label data-target-types="http">Método HTTP
           <select name="method">
             <option value="GET">GET</option>
             <option value="HEAD">HEAD</option>
@@ -283,33 +302,33 @@
             <option value="OPTIONS">OPTIONS</option>
           </select>
         </label>
-        <label>Status HTTP Esperado<input name="expected_status" type="number" value="200" /></label>
-        <label>Intervalo (seg)<input name="check_interval_sec" type="number" value="60" min="10" /></label>
-        <label>Timeout (ms)<input name="timeout_ms" type="number" value="10000" min="500" max="60000" /></label>
-        <label>Threshold Degradado (ms, 0=off)<input name="degraded_ms" type="number" value="0" min="0" /></label>
-        <label>Retries<input name="retry_count" type="number" value="2" min="0" max="5" /></label>
-        <label>Palavra-chave / /regex/ no body<input name="keyword" placeholder="Opcional: ex. OK ou /status:up/" /></label>
-        <label>Regra da Palavra-chave
+        <label data-target-types="http">Status HTTP Esperado<input name="expected_status" type="number" value="200" /></label>
+        <label>Intervalo (seg)<input name="check_interval_sec" type="number" value="60" min="10" max="86400" /></label>
+        <label data-target-types="http,tcp,dns">Timeout (ms)<input name="timeout_ms" type="number" value="10000" min="500" max="60000" /></label>
+        <label data-target-types="http,tcp,dns">Threshold Degradado (ms, 0=off)<input name="degraded_ms" type="number" value="0" min="0" /></label>
+        <label data-target-types="http,tcp,dns">Retries<input name="retry_count" type="number" value="2" min="0" max="5" /></label>
+        <label data-target-types="http,dns">Palavra-chave / /regex/ no body<input name="keyword" placeholder="Opcional: ex. OK ou /status:up/" /></label>
+        <label data-target-types="http,dns">Regra da Palavra-chave
           <select name="keyword_should_exist">
             <option value="true">Deve existir</option>
             <option value="false">NÃO deve existir</option>
           </select>
         </label>
-        <label>Auditoria Automática (HTTP)
+        <label data-target-types="http">Auditoria Automática (HTTP)
           <select name="audit_enabled">
             <option value="true">Ativada</option>
             <option value="false">Desativada</option>
           </select>
         </label>
-        <label>Intervalo Auditoria (horas)<input name="audit_interval_hours" type="number" value="24" min="1" /></label>
+        <label data-target-types="http">Intervalo Auditoria (horas)<input name="audit_interval_hours" type="number" value="24" min="1" /></label>
         <label>Público na Status Page
           <select name="is_public"><option value="false">Não</option><option value="true">Sim</option></select>
         </label>
         <label>Ativo
           <select name="is_active"><option value="true">Sim</option><option value="false">Pausado</option></select>
         </label>
-        <label class="full">Janela de Manutenção até (UTC/local, opcional)<input name="maintenance_until" type="datetime-local" /></label>
-        <label class="full">Headers Customizados (JSON opcional)
+        <label class="full">Janela de Manutenção até (horário local, opcional)<input name="maintenance_until" type="datetime-local" /></label>
+        <label class="full" data-target-types="http">Headers Customizados (JSON opcional)
           <textarea name="headers" rows="2" placeholder='{"Authorization": "Bearer ..."}'>{}</textarea>
         </label>
         <div class="full" style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
@@ -322,7 +341,7 @@
 
   <!-- Modal Criar / Editar Canal -->
   <div id="alertModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="alertModalTitle">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <strong id="alertModalTitle">Novo Canal de Alerta</strong>
         <button class="secondary" onclick="closeModal('alertModal')">Fechar</button>
@@ -369,7 +388,7 @@
 
   <!-- Modal Relatório / Detalhes -->
   <div id="detailModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <strong id="detailTitle">Detalhes</strong>
         <button class="secondary" onclick="closeModal('detailModal')">Fechar</button>
@@ -475,6 +494,15 @@
           authBadge.className = 'pill down';
           authBadge.textContent = 'Sem acesso';
         }
+        cachedTargets = [];
+        cachedAlertChannels = [];
+        ['kpiTotal', 'kpiUp', 'kpiDegraded', 'kpiDown', 'kpiScore', 'kpiIncidents'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = '-';
+        });
+        document.getElementById('targetsBody').innerHTML = '<tr><td colspan="6" class="muted">Sem acesso. Informe uma API Key válida para carregar os alvos.</td></tr>';
+        document.getElementById('incidentsBody').innerHTML = '<tr><td colspan="5" class="muted">Sem acesso.</td></tr>';
+        document.getElementById('alertsBody').innerHTML = '<tr><td colspan="5" class="muted">Sem acesso.</td></tr>';
         showError('Erro ao carregar dados: ' + err.message);
       }
       if (btn) {
@@ -501,17 +529,17 @@
             <span class="muted">${escapeHtml(t.url)}</span>
             ${tagsHtml ? '<div style="margin-top:3px">' + tagsHtml + '</div>' : ''}
           </td>
-          <td><span class="pill ${t.current_status}">${t.current_status}</span></td>
-          <td>${(t.target_type || 'http') === 'http' ? scoreBadge(t.last_audit_score) : '<span class="muted">-</span>'}</td>
-          <td class="muted">${t.ssl_expires_at ? new Date(t.ssl_expires_at).toLocaleDateString('pt-BR') : '-'}</td>
-          <td class="muted">${fmtDate(t.last_checked_at)}</td>
+          <td><span class="pill ${escapeHtml(t.current_status)}">${escapeHtml(t.current_status)}</span></td>
+          <td class="hide-sm">${(t.target_type || 'http') === 'http' ? scoreBadge(t.last_audit_score) : '<span class="muted">-</span>'}</td>
+          <td class="muted hide-sm">${t.ssl_expires_at ? new Date(t.ssl_expires_at).toLocaleDateString('pt-BR') : '-'}</td>
+          <td class="muted hide-sm">${fmtDate(t.last_checked_at)}</td>
           <td>
             <div class="actions">
-              ${(t.target_type || 'http') === 'http' ? `<button class="secondary" onclick="runAudit('${t.id}', '${escapeJs(t.name)}')">Auditar</button>` : ''}
-              <button class="secondary" onclick="showTargetDetail('${t.id}', '${escapeJs(t.name)}')">Detalhes</button>
-              <button class="secondary" onclick="editTarget('${t.id}')">Editar</button>
-              <button class="secondary" onclick="toggleTargetActive('${t.id}')">${t.is_active ? 'Pausar' : 'Ativar'}</button>
-              <button class="danger" onclick="deleteTarget('${t.id}')">Excluir</button>
+              ${(t.target_type || 'http') === 'http' ? `<button class="secondary" data-action="run-audit" data-id="${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}">Auditar</button>` : ''}
+              <button class="secondary" data-action="show-detail" data-id="${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}">Detalhes</button>
+              <button class="secondary" data-action="edit-target" data-id="${escapeHtml(t.id)}">Editar</button>
+              <button class="secondary" data-action="toggle-target" data-id="${escapeHtml(t.id)}">${t.is_active ? 'Pausar' : 'Ativar'}</button>
+              <button class="danger" data-action="delete-target" data-id="${escapeHtml(t.id)}">Excluir</button>
             </div>
           </td>
         </tr>`;
@@ -526,11 +554,11 @@
       }
       tbody.innerHTML = incidents.map(i => `
         <tr>
-          <td><span class="pill ${i.status}">${i.status}</span></td>
+          <td><span class="pill ${escapeHtml(i.status)}">${escapeHtml(i.status)}</span></td>
           <td><strong>${escapeHtml(i.target_name || (i.target_id || '').slice(0, 8) + '…')}</strong></td>
           <td>${escapeHtml(i.cause)}</td>
-          <td class="muted">${fmtDate(i.started_at)}</td>
-          <td class="muted">${i.duration_sec != null ? i.duration_sec + 's' : 'em aberto'}</td>
+          <td class="muted hide-sm">${fmtDate(i.started_at)}</td>
+          <td class="muted hide-sm">${i.duration_sec != null ? i.duration_sec + 's' : 'em aberto'}</td>
         </tr>
       `).join('');
     }
@@ -549,17 +577,17 @@
         return `
         <tr>
           <td><strong>${escapeHtml(a.name)}</strong> ${a.is_active ? '' : '<span class="pill unknown">inativo</span>'}</td>
-          <td><span class="pill info">${a.type}</span></td>
-          <td class="muted">
+          <td><span class="pill info">${escapeHtml(a.type)}</span></td>
+          <td class="muted hide-sm">
             <span class="tag">${scopeLabel}</span><br/>
-            ${(a.events || []).join(', ')}
+            ${(a.events || []).map(escapeHtml).join(', ')}
           </td>
-          <td class="muted">${fmtDate(a.last_sent_at)}${a.last_error ? '<br/><span style="color:#fca5a5">' + escapeHtml(a.last_error) + '</span>' : ''}</td>
+          <td class="muted hide-sm">${fmtDate(a.last_sent_at)}${a.last_error ? '<br/><span style="color:#fca5a5">' + escapeHtml(a.last_error) + '</span>' : ''}</td>
           <td>
             <div class="actions">
-              <button class="secondary" onclick="testAlert('${a.id}')">Testar</button>
-              <button class="secondary" onclick="editAlert('${a.id}')">Editar</button>
-              <button class="danger" onclick="deleteAlert('${a.id}')">Excluir</button>
+              <button class="secondary" data-action="test-alert" data-id="${escapeHtml(a.id)}">Testar</button>
+              <button class="secondary" data-action="edit-alert" data-id="${escapeHtml(a.id)}">Editar</button>
+              <button class="danger" data-action="delete-alert" data-id="${escapeHtml(a.id)}">Excluir</button>
             </div>
           </td>
         </tr>`;
@@ -582,6 +610,18 @@
         lbl.textContent = 'URL (HTTP/HTTPS)';
         input.placeholder = 'https://luw17.online';
       }
+      document.querySelectorAll('#targetForm [data-target-types]').forEach(el => {
+        const allowed = (el.getAttribute('data-target-types') || '').split(',');
+        el.classList.toggle('hidden', !allowed.includes(type || 'http'));
+      });
+    }
+
+    function toLocalDateTimeInput(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
     function openTargetModal(target = null) {
@@ -589,6 +629,7 @@
       form.reset();
       document.getElementById('targetModalTitle').textContent = target ? ('Editar Alvo — ' + target.name) : 'Novo Alvo';
       form.elements['id'].value = target ? target.id : '';
+      form.elements['retry_delay_sec'].value = target ? (target.retry_delay_sec || 5) : 5;
       form.elements['name'].value = target ? target.name : '';
       form.elements['target_type'].value = target ? (target.target_type || 'http') : 'http';
       updateTargetTypeHint(form.elements['target_type'].value);
@@ -608,7 +649,7 @@
       form.elements['is_public'].value = target ? String(Boolean(target.is_public)) : 'false';
       form.elements['is_active'].value = target ? String(target.is_active !== false) : 'true';
       form.elements['maintenance_until'].value = target && target.maintenance_until
-        ? new Date(target.maintenance_until).toISOString().slice(0, 16)
+        ? toLocalDateTimeInput(target.maintenance_until)
         : '';
       form.elements['headers'].value = JSON.stringify((target && target.headers) || {});
       document.getElementById('targetModal').classList.remove('hidden');
@@ -679,6 +720,7 @@
           maintenance_until: maintRaw ? new Date(maintRaw).toISOString() : null,
           check_interval_sec: Number(fd.get('check_interval_sec')),
           retry_count: Number(fd.get('retry_count')),
+          retry_delay_sec: Number(fd.get('retry_delay_sec')) || 5,
           audit_enabled: fd.get('audit_enabled') === 'true',
           audit_interval_hours: Number(fd.get('audit_interval_hours')),
           is_public: fd.get('is_public') === 'true',
@@ -697,8 +739,12 @@
 
     async function deleteTarget(id) {
       if (!confirm('Excluir este alvo e seu histórico?')) return;
-      await apiFetch('/api/v1/targets/' + id, { method: 'DELETE' });
-      refreshAll();
+      try {
+        await apiFetch('/api/v1/targets/' + id, { method: 'DELETE' });
+        refreshAll();
+      } catch (err) {
+        alert('Erro ao excluir alvo: ' + err.message);
+      }
     }
 
     async function runAudit(id, name) {
@@ -728,25 +774,27 @@
       const seo = rep.seo || {};
       const sec = rep.security || {};
       const findings = (rep.findings || []).map(f =>
-        `<li><span class="pill ${f.severity}">${f.severity}</span> <strong>[${f.pillar}]</strong> ${escapeHtml(f.message)}</li>`
+        `<li><span class="pill ${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span> <strong>[${escapeHtml(f.pillar)}]</strong> ${escapeHtml(f.message)}</li>`
       ).join('') || '<li class="muted">Nenhum problema encontrado.</li>';
       const regs = (a.regressions || []).map(r =>
-        `<li><span class="pill ${r.severity}">${r.severity}</span> ${escapeHtml(r.message)}</li>`
+        `<li><span class="pill ${escapeHtml(r.severity)}">${escapeHtml(r.severity)}</span> ${escapeHtml(r.message)}</li>`
       ).join('');
 
       const activeChannels = (cachedAlertChannels || []).filter(c => c.is_active);
       const channelCheckboxes = activeChannels.length
         ? activeChannels.map(c => `
             <label style="flex-direction:row;align-items:center;gap:6px;color:var(--text);cursor:pointer">
-              <input type="checkbox" class="audit-channel-cb" value="${c.id}" checked />
-              <span>${escapeHtml(c.name)} <span class="muted">(${c.type})</span></span>
+              <input type="checkbox" class="audit-channel-cb" value="${escapeHtml(c.id)}" checked />
+              <span>${escapeHtml(c.name)} <span class="muted">(${escapeHtml(c.type)})</span></span>
             </label>
           `).join('')
         : '<span class="muted">Nenhum canal de alerta ativo cadastrado.</span>';
 
       const sitemapHtml = (seo.sitemap_sample && seo.sitemap_sample.length)
-        ? `<div class="box"><strong>Amostra Sitemap (${seo.sitemap_sample.length} páginas):</strong><ul style="margin:6px 0 0;padding-left:18px">${seo.sitemap_sample.map(s => `<li><span class="pill ${s.ok && !s.has_noindex ? 'up' : 'warning'}">HTTP ${s.status_code}</span> ${escapeHtml(s.url)} ${s.has_noindex ? '<span class="pill critical">noindex</span>' : ''}</li>`).join('')}</ul></div>`
+        ? `<div class="box"><strong>Amostra Sitemap (${seo.sitemap_sample.length} páginas):</strong><ul style="margin:6px 0 0;padding-left:18px">${seo.sitemap_sample.map(s => `<li><span class="pill ${s.ok && !s.has_noindex ? 'up' : 'warning'}">HTTP ${escapeHtml(s.status_code)}</span> ${escapeHtml(s.url)} ${s.has_noindex ? '<span class="pill critical">noindex</span>' : ''}</li>`).join('')}</ul></div>`
         : '';
+
+      const jsonLdText = seo.has_json_ld ? (seo.json_ld_types || ['Sim']).map(escapeHtml).join(', ') : 'Não';
 
       document.getElementById('detailContent').innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
@@ -756,7 +804,7 @@
             &nbsp;|&nbsp;Segurança: <strong>${a.security_score ?? '-'}</strong>
             &nbsp;|&nbsp;SEO: <strong>${a.seo_score ?? '-'}</strong>
           </div>
-          <button onclick="downloadAuditPDF('${a.id}', '${escapeJs(name)}')">⬇ Baixar PDF</button>
+          <button data-action="download-pdf" data-id="${escapeHtml(a.id)}" data-name="${escapeHtml(name)}">⬇ Baixar PDF</button>
         </div>
 
         <div class="box muted" style="display:flex;flex-wrap:wrap;gap:12px">
@@ -764,7 +812,7 @@
           <span>H1: <strong>${seo.h1_count ?? 0}</strong></span>
           <span>Viewport: <strong>${seo.has_viewport ? 'OK' : 'Ausente'}</strong></span>
           <span>Favicon: <strong>${seo.has_favicon ? 'OK' : 'Ausente'}</strong></span>
-          <span>JSON-LD: <strong>${seo.has_json_ld ? (seo.json_ld_types || ['Sim']).join(', ') : 'Não'}</strong></span>
+          <span>JSON-LD: <strong>${jsonLdText}</strong></span>
           <span>Mixed Content: <strong>${sec.mixed_content_count ?? 0}</strong></span>
         </div>
 
@@ -778,7 +826,7 @@
               <input id="auditIncludePDF" type="checkbox" checked />
               <span>Anexar relatório em PDF</span>
             </label>
-            <button id="sendAuditBtn" class="secondary" ${activeChannels.length ? '' : 'disabled'} onclick="sendAuditToAlerts('${a.id}')">Enviar nos canais selecionados</button>
+            <button id="sendAuditBtn" class="secondary" ${activeChannels.length ? '' : 'disabled'} data-action="send-audit" data-id="${escapeHtml(a.id)}">Enviar nos canais selecionados</button>
           </div>
           <div id="auditNotifyStatus" class="muted" style="margin-top:8px"></div>
         </div>
@@ -900,7 +948,7 @@
         const results = res.data || [];
         statusEl.innerHTML = results.map(r =>
           r.sent
-            ? `<span style="color:#86efac">✓ ${escapeHtml(r.channel_name)} (${r.type})</span>`
+            ? `<span style="color:#86efac">✓ ${escapeHtml(r.channel_name)} (${escapeHtml(r.type)})</span>`
             : `<span style="color:#fca5a5">✗ ${escapeHtml(r.channel_name)}: ${escapeHtml(r.error)}</span>`
         ).join(' &nbsp;•&nbsp; ');
         refreshAll();
@@ -918,11 +966,12 @@
       const w = 640, h = 80, pad = 6;
       const vals = pts.map(p => p.total_ms);
       const maxV = Math.max(...vals, 10);
-      const minV = Math.min(...vals, 0);
-      const span = Math.max(maxV - minV, 1);
+      const minObs = Math.min(...vals);
+      const minScale = Math.min(minObs, 0);
+      const span = Math.max(maxV - minScale, 1);
       const coords = pts.map((p, idx) => {
         const x = pad + (idx / (pts.length - 1)) * (w - pad * 2);
-        const y = h - pad - ((p.total_ms - minV) / span) * (h - pad * 2);
+        const y = h - pad - ((p.total_ms - minScale) / span) * (h - pad * 2);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(' ');
       return `
@@ -930,7 +979,7 @@
           <polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${coords}" />
         </svg>
         <div class="muted" style="display:flex;justify-content:space-between;margin-top:4px">
-          <span>Mín: ${minV} ms</span><span>Últimos ${pts.length} checks</span><span>Máx: ${maxV} ms</span>
+          <span>Mín: ${minObs} ms</span><span>Últimos ${pts.length} checks</span><span>Máx: ${maxV} ms</span>
         </div>`;
     }
 
@@ -963,23 +1012,24 @@
         const m = u30.data;
         const checkList = cRes.data || [];
         const checks = checkList.slice(0, 15).map(c =>
-          `<tr><td><span class="pill ${c.status}">${c.status}</span></td><td>${c.status_code ?? '-'}</td><td>${c.ttfb_ms ?? '-'} ms</td><td>${c.total_ms ?? '-'} ms</td><td class="muted">${fmtDate(c.checked_at)}</td></tr>`
+          `<tr><td><span class="pill ${escapeHtml(c.status)}">${escapeHtml(c.status)}</span></td><td>${c.status_code ?? '-'}</td><td>${c.ttfb_ms ?? '-'} ms</td><td>${c.total_ms ?? '-'} ms</td><td class="muted">${fmtDate(c.checked_at)}</td></tr>`
         ).join('') || '<tr><td colspan="5" class="muted">Sem checks ainda.</td></tr>';
         const audits = (aRes.data || []).map(a =>
           `<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-            <span>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} <span class="muted">(${a.trigger_type})</span></span>
+            <span>${fmtDate(a.created_at)} — ${scoreBadge(a.health_score)} <span class="muted">(${escapeHtml(a.trigger_type)})</span></span>
             <span class="actions">
-              <button class="secondary" onclick="openSavedAudit('${a.id}', '${escapeJs(name)}')">Ver / Diff</button>
-              <button class="secondary" onclick="downloadAuditPDF('${a.id}', '${escapeJs(name)}')">PDF</button>
+              <button class="secondary" data-action="open-audit" data-id="${escapeHtml(a.id)}" data-name="${escapeHtml(name)}">Ver / Diff</button>
+              <button class="secondary" data-action="download-pdf" data-id="${escapeHtml(a.id)}" data-name="${escapeHtml(name)}">PDF</button>
             </span>
           </li>`
         ).join('') || '<li class="muted">Sem auditorias ainda.</li>';
 
+        const hbURL = target && target.heartbeat_token ? (location.origin + '/heartbeat/' + target.heartbeat_token) : '';
         const hbBox = target && target.target_type === 'heartbeat' && target.heartbeat_token
           ? `<div class="box">
               <strong>Heartbeat Ping URL (Cron / Dead Man's Switch):</strong><br/>
-              <code style="font-size:0.82rem;color:#93c5fd">${escapeHtml(location.origin + '/heartbeat/' + target.heartbeat_token)}</code>
-              <button class="secondary" style="margin-left:8px" onclick="copyText('${escapeJs(location.origin + '/heartbeat/' + target.heartbeat_token)}', this, 'Copiar')">Copiar</button>
+              <code style="font-size:0.82rem;color:#93c5fd">${escapeHtml(hbURL)}</code>
+              <button class="secondary" style="margin-left:8px" data-action="copy-text" data-copy="${escapeHtml(hbURL)}">Copiar</button>
             </div>`
           : '';
 
@@ -1096,9 +1146,35 @@
 
     async function deleteAlert(id) {
       if (!confirm('Excluir este canal de alerta?')) return;
-      await apiFetch('/api/v1/alert-channels/' + id, { method: 'DELETE' });
-      refreshAll();
+      try {
+        await apiFetch('/api/v1/alert-channels/' + id, { method: 'DELETE' });
+        refreshAll();
+      } catch (err) {
+        alert('Erro ao excluir canal: ' + err.message);
+      }
     }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id || '';
+      const name = btn.dataset.name || '';
+      switch (action) {
+        case 'run-audit': runAudit(id, name); break;
+        case 'show-detail': showTargetDetail(id, name); break;
+        case 'edit-target': editTarget(id); break;
+        case 'toggle-target': toggleTargetActive(id); break;
+        case 'delete-target': deleteTarget(id); break;
+        case 'test-alert': testAlert(id); break;
+        case 'edit-alert': editAlert(id); break;
+        case 'delete-alert': deleteAlert(id); break;
+        case 'open-audit': openSavedAudit(id, name); break;
+        case 'download-pdf': downloadAuditPDF(id, name); break;
+        case 'send-audit': sendAuditToAlerts(id); break;
+        case 'copy-text': copyText(btn.dataset.copy || '', btn, 'Copiar'); break;
+      }
+    });
 
     function switchTab(tab) {
       ['targets', 'incidents', 'alerts'].forEach(t => {
@@ -1127,7 +1203,14 @@
       return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
     function escapeJs(s) {
-      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return String(s || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '\\"')
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '\\r');
     }
 
     refreshAll();
