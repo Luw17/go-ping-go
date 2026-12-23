@@ -3,18 +3,22 @@ package notifier
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"strings"
 	"time"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
+	"github.com/Luw17/go-ping-go/internal/netguard"
 )
 
 // Sender delivers a notification event to a specific alert channel.
@@ -102,10 +106,7 @@ func (s *DiscordSender) Send(ctx context.Context, channel domain.AlertChannel, e
 		color = 0xf59e0b
 	}
 
-	desc := event.Message
-	if len(desc) > 4000 {
-		desc = desc[:3997] + "..."
-	}
+	desc := truncateRunes(event.Message, 4000)
 
 	payload := map[string]any{
 		"username":   "Go Ping Go",
@@ -178,14 +179,11 @@ func (s *TelegramSender) Send(ctx context.Context, channel domain.AlertChannel, 
 			"text":                     text,
 			"disable_web_page_preview": true,
 		}
-		return postJSON(ctx, s.client, endpoint, payload, nil)
+		return redactSecretErr(postJSON(ctx, s.client, endpoint, payload, nil), cfg.BotToken)
 	}
 
 	// Telegram sendDocument caption limit is 1024 characters.
-	caption := text
-	if len(caption) > 1000 {
-		caption = caption[:997] + "..."
-	}
+	caption := truncateRunes(text, 1000)
 
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -203,11 +201,13 @@ func (s *TelegramSender) Send(ctx context.Context, channel domain.AlertChannel, 
 	}
 
 	endpoint := fmt.Sprintf("%s/bot%s/sendDocument", strings.TrimRight(base, "/"), cfg.BotToken)
-	return postMultipart(ctx, s.client, endpoint, mw.FormDataContentType(), &body)
+	return redactSecretErr(postMultipart(ctx, s.client, endpoint, mw.FormDataContentType(), &body), cfg.BotToken)
 }
 
 // EmailSender sends notifications (with optional PDF attachment) over SMTP.
-type EmailSender struct{}
+type EmailSender struct {
+	dialContext netguard.DialContextFunc
+}
 
 type emailConfig struct {
 	Host     string   `json:"host"`
@@ -218,14 +218,36 @@ type emailConfig struct {
 	To       []string `json:"to"`
 }
 
-func (s *EmailSender) Send(_ context.Context, channel domain.AlertChannel, event domain.NotificationEvent) error {
+func (s *EmailSender) Send(ctx context.Context, channel domain.AlertChannel, event domain.NotificationEvent) error {
 	var cfg emailConfig
 	if err := json.Unmarshal(channel.Config, &cfg); err != nil {
 		return fmt.Errorf("invalid email config: %w", err)
 	}
+	cfg.Host = strings.TrimSpace(cfg.Host)
+	cfg.From = strings.TrimSpace(cfg.From)
 	if cfg.Host == "" || cfg.From == "" || len(cfg.To) == 0 {
 		return fmt.Errorf("email config requires host, from, and to")
 	}
+	if containsCRLF(cfg.From) {
+		return fmt.Errorf("invalid email from address")
+	}
+	fromAddr, err := mail.ParseAddress(cfg.From)
+	if err != nil {
+		return fmt.Errorf("invalid email from address: %w", err)
+	}
+	cleanTo := make([]string, 0, len(cfg.To))
+	for _, rawTo := range cfg.To {
+		rawTo = strings.TrimSpace(rawTo)
+		if rawTo == "" || containsCRLF(rawTo) {
+			return fmt.Errorf("invalid email recipient address")
+		}
+		parsed, err := mail.ParseAddress(rawTo)
+		if err != nil {
+			return fmt.Errorf("invalid email recipient %q: %w", rawTo, err)
+		}
+		cleanTo = append(cleanTo, parsed.Address)
+	}
+
 	port := cfg.Port
 	if port <= 0 {
 		port = 587
@@ -237,7 +259,7 @@ func (s *EmailSender) Send(_ context.Context, channel domain.AlertChannel, event
 		auth = smtp.PlainAuth("", cfg.Username, cfg.Password, cfg.Host)
 	}
 
-	subject := fmt.Sprintf("[Go Ping Go] %s — %s", strings.ToUpper(string(event.Type)), event.Target.Name)
+	subject := sanitizeSMTPHeader(fmt.Sprintf("[Go Ping Go] %s — %s", strings.ToUpper(string(event.Type)), event.Target.Name))
 	plainBody := fmt.Sprintf("%s\r\n\r\nTarget: %s (%s)\r\nTime: %s\r\n",
 		event.Message,
 		event.Target.Name,
@@ -248,18 +270,22 @@ func (s *EmailSender) Send(_ context.Context, channel domain.AlertChannel, event
 	var msg bytes.Buffer
 	if event.Attachment == nil || len(event.Attachment.Data) == 0 {
 		fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-			cfg.From, strings.Join(cfg.To, ", "), subject, plainBody)
+			sanitizeSMTPHeader(fromAddr.Address), strings.Join(cleanTo, ", "), subject, plainBody)
 	} else {
 		boundary := "GOPINGGO-BOUNDARY-7F2A91"
 		fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%s\r\n\r\n",
-			cfg.From, strings.Join(cfg.To, ", "), subject, boundary)
+			sanitizeSMTPHeader(fromAddr.Address), strings.Join(cleanTo, ", "), subject, boundary)
 		fmt.Fprintf(&msg, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n", boundary, plainBody)
-		ct := event.Attachment.ContentType
+		ct := sanitizeSMTPHeader(event.Attachment.ContentType)
 		if ct == "" {
 			ct = "application/pdf"
 		}
+		filename := sanitizeSMTPHeader(event.Attachment.Filename)
+		if filename == "" {
+			filename = "attachment.bin"
+		}
 		fmt.Fprintf(&msg, "--%s\r\nContent-Type: %s; name=%q\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=%q\r\n\r\n",
-			boundary, ct, event.Attachment.Filename, event.Attachment.Filename)
+			boundary, ct, filename, filename)
 		encoded := base64.StdEncoding.EncodeToString(event.Attachment.Data)
 		for i := 0; i < len(encoded); i += 76 {
 			end := i + 76
@@ -271,7 +297,99 @@ func (s *EmailSender) Send(_ context.Context, channel domain.AlertChannel, event
 		fmt.Fprintf(&msg, "--%s--\r\n", boundary)
 	}
 
-	return smtp.SendMail(addr, auth, cfg.From, cfg.To, msg.Bytes())
+	return s.sendSMTPWithContext(ctx, addr, cfg.Host, auth, fromAddr.Address, cleanTo, msg.Bytes())
+}
+
+func (s *EmailSender) sendSMTPWithContext(ctx context.Context, addr, host string, auth smtp.Auth, from string, to []string, msg []byte) error {
+	dialFn := s.dialContext
+	if dialFn == nil {
+		dialFn = netguard.NewDialContext(10*time.Second, 0, false)
+	}
+
+	conn, err := dialFn(ctx, "tcp", addr)
+	if err != nil {
+		return fmt.Errorf("smtp dial failed: %w", err)
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(15 * time.Second)
+	}
+	_ = conn.SetDeadline(deadline)
+
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("smtp handshake failed: %w", err)
+	}
+	defer func() {
+		_ = client.Close()
+	}()
+
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{
+			ServerName: host,
+			MinVersion: tls.VersionTLS12,
+		}); err != nil {
+			return fmt.Errorf("smtp starttls failed: %w", err)
+		}
+	}
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp auth failed: %w", err)
+		}
+	}
+	if err := client.Mail(from); err != nil {
+		return fmt.Errorf("smtp mail from failed: %w", err)
+	}
+	for _, rcpt := range to {
+		if err := client.Rcpt(rcpt); err != nil {
+			return fmt.Errorf("smtp rcpt failed: %w", err)
+		}
+	}
+	wc, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("smtp data failed: %w", err)
+	}
+	if _, err := wc.Write(msg); err != nil {
+		_ = wc.Close()
+		return fmt.Errorf("smtp write failed: %w", err)
+	}
+	if err := wc.Close(); err != nil {
+		return fmt.Errorf("smtp commit failed: %w", err)
+	}
+	return client.Quit()
+}
+
+func sanitizeSMTPHeader(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+func containsCRLF(s string) bool {
+	return strings.ContainsAny(s, "\r\n")
+}
+
+func redactSecretErr(err error, secret string) error {
+	if err == nil || secret == "" {
+		return err
+	}
+	msg := strings.ReplaceAll(err.Error(), secret, "[REDACTED]")
+	return errors.New(msg)
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	if max <= 3 {
+		return string(runes[:max])
+	}
+	return string(runes[:max-3]) + "..."
 }
 
 func writeMultipartFile(mw *multipart.Writer, fieldName string, att *domain.NotificationAttachment) error {
@@ -308,6 +426,7 @@ func postMultipart(ctx context.Context, client *http.Client, endpoint, contentTy
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("http %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	return nil
 }
 
@@ -337,5 +456,6 @@ func postJSON(ctx context.Context, client *http.Client, endpoint string, payload
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("http %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	return nil
 }

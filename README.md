@@ -96,6 +96,8 @@ gopinggo version
 | `GOPINGGO_MONITOR_WORKERS` | `10` | Concorrência máxima do worker pool de checagens |
 | `GOPINGGO_CHECK_RETENTION_DAYS` | `30` | Dias de retenção do histórico em `checks` |
 | `GOPINGGO_SSL_ALERT_DAYS` | `14` | Antecedência (em dias) para alertar vencimento de SSL |
+| `GOPINGGO_ALLOW_PRIVATE_NETS` | `false` | Permite monitorar/notificar IPs privados/loopback (desativado por padrão contra SSRF) |
+| `GOPINGGO_METRICS_PUBLIC` | `false` | Expõe `/metrics` sem API Key (por padrão exige `GOPINGGO_API_KEY`) |
 
 ---
 

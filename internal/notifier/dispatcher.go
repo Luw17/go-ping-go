@@ -2,12 +2,14 @@ package notifier
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
+	"github.com/Luw17/go-ping-go/internal/netguard"
 )
 
 // Dispatcher asynchronously delivers domain.NotificationEvents to all matching active channels.
@@ -19,7 +21,24 @@ type Dispatcher struct {
 }
 
 func NewDispatcher(logger *slog.Logger, channels domain.AlertChannelRepository) *Dispatcher {
-	client := &http.Client{Timeout: 10 * time.Second}
+	return NewDispatcherWithOptions(logger, channels, false)
+}
+
+func NewDispatcherWithOptions(logger *slog.Logger, channels domain.AlertChannelRepository, allowPrivate bool) *Dispatcher {
+	dialFn := netguard.NewDialContext(10*time.Second, 30*time.Second, allowPrivate)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			Proxy:               http.ProxyFromEnvironment,
+			DialContext:         dialFn,
+			MaxIdleConns:        20,
+			IdleConnTimeout:     30 * time.Second,
+			TLSHandshakeTimeout: 10 * time.Second,
+			TLSClientConfig: &tls.Config{
+				MinVersion: tls.VersionTLS12,
+			},
+		},
+	}
 	return &Dispatcher{
 		logger:   logger,
 		channels: channels,
@@ -27,7 +46,7 @@ func NewDispatcher(logger *slog.Logger, channels domain.AlertChannelRepository) 
 			domain.AlertChannelWebhook:  &WebhookSender{client: client},
 			domain.AlertChannelDiscord:  &DiscordSender{client: client},
 			domain.AlertChannelTelegram: &TelegramSender{client: client},
-			domain.AlertChannelEmail:    &EmailSender{},
+			domain.AlertChannelEmail:    &EmailSender{dialContext: dialFn},
 		},
 		queue: make(chan domain.NotificationEvent, 128),
 	}
@@ -45,14 +64,24 @@ func (d *Dispatcher) Publish(_ context.Context, event domain.NotificationEvent) 
 	}
 }
 
-// Run processes queued notification events until ctx is cancelled.
+// Run processes queued notification events until ctx is cancelled,
+// draining any pending events briefly on shutdown.
 func (d *Dispatcher) Run(ctx context.Context) {
 	d.logger.Info("notification dispatcher started")
 	for {
 		select {
 		case <-ctx.Done():
-			d.logger.Info("notification dispatcher stopped")
-			return
+			drainCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			for {
+				select {
+				case event := <-d.queue:
+					d.handleEvent(drainCtx, event)
+				default:
+					d.logger.Info("notification dispatcher stopped")
+					return
+				}
+			}
 		case event := <-d.queue:
 			d.handleEvent(ctx, event)
 		}

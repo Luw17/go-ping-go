@@ -5,10 +5,11 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Luw17/go-ping-go/internal/netguard"
 )
 
 const (
@@ -24,14 +25,15 @@ type Engine struct {
 }
 
 func NewEngine() *Engine {
+	return NewEngineWithOptions(false)
+}
+
+func NewEngineWithOptions(allowPrivate bool) *Engine {
 	return &Engine{
 		timeout: 20 * time.Second,
 		transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment,
-			DialContext: (&net.Dialer{
-				Timeout:   10 * time.Second,
-				KeepAlive: 30 * time.Second,
-			}).DialContext,
+			Proxy:               http.ProxyFromEnvironment,
+			DialContext:         netguard.NewDialContext(10*time.Second, 30*time.Second, allowPrivate),
 			MaxIdleConns:        50,
 			IdleConnTimeout:     30 * time.Second,
 			TLSHandshakeTimeout: 10 * time.Second,

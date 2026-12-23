@@ -67,7 +67,7 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 	defer srv.Close()
 	srvURL = srv.URL
 
-	engine := NewEngine()
+	engine := NewEngineWithOptions(true)
 
 	good, err := engine.Run(context.Background(), srv.URL+"/ok", nil)
 	if err != nil {
@@ -111,5 +111,22 @@ func TestEngine_HealthyAndBrokenPagesAndRegressions(t *testing.T) {
 	mixed, mixedFindings := detectMixedContent(true, `<img src="http://insecure.example.com/a.png">`)
 	if len(mixed) != 1 || len(mixedFindings) != 1 {
 		t.Fatalf("expected mixed content finding, got urls=%v findings=%v", mixed, mixedFindings)
+	}
+
+	// Default engine must block private/loopback SSRF targets
+	strictEngine := NewEngine()
+	if _, err := strictEngine.Run(context.Background(), srv.URL+"/ok", nil); err == nil {
+		t.Fatalf("expected strict engine to block loopback SSRF target")
+	}
+
+	// CompareReports must distinguish multiple findings sharing the same Code
+	baseRep := Report{Findings: []Finding{{Code: "seo_sitemap_broken_url", Message: "URL A broken"}}}
+	currRep := Report{Findings: []Finding{
+		{Code: "seo_sitemap_broken_url", Message: "URL A broken"},
+		{Code: "seo_sitemap_broken_url", Message: "URL B broken"},
+	}}
+	dupDiff := CompareReports(baseRep, currRep)
+	if len(dupDiff.AddedFindings) != 1 || dupDiff.AddedFindings[0].Message != "URL B broken" {
+		t.Fatalf("expected 1 added duplicate-code finding, got %+v", dupDiff.AddedFindings)
 	}
 }

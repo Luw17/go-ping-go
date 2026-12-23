@@ -15,6 +15,8 @@ type Config struct {
 	MonitorWorkers     int
 	CheckRetentionDays int
 	SSLAlertDays       int
+	AllowPrivateNets   bool
+	MetricsPublic      bool
 }
 
 // Load reads configuration from environment variables with sensible self-hosted defaults.
@@ -27,6 +29,8 @@ func Load() (Config, error) {
 		MonitorWorkers:     getEnvInt("GOPINGGO_MONITOR_WORKERS", 10),
 		CheckRetentionDays: getEnvInt("GOPINGGO_CHECK_RETENTION_DAYS", 30),
 		SSLAlertDays:       getEnvInt("GOPINGGO_SSL_ALERT_DAYS", 14),
+		AllowPrivateNets:   getEnvBool("GOPINGGO_ALLOW_PRIVATE_NETS", false),
+		MetricsPublic:      getEnvBool("GOPINGGO_METRICS_PUBLIC", false),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -53,4 +57,16 @@ func getEnvInt(key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
 }

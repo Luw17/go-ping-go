@@ -226,7 +226,7 @@ func (r *TargetRepo) UpdateCheckState(ctx context.Context, state domain.TargetCh
 		SET
 			current_status = $2,
 			consecutive_failures = $3,
-			last_checked_at = $4,
+			last_checked_at = COALESCE($4, last_checked_at),
 			next_check_at = $5,
 			ssl_expires_at = COALESCE($6, ssl_expires_at),
 			updated_at = NOW()

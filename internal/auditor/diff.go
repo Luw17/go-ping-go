@@ -100,25 +100,29 @@ func DetectRegressions(prev, curr Report) []Regression {
 
 // CompareReports builds a full visual diff between a baseline report and a newer report.
 func CompareReports(base, curr Report) ReportDiff {
-	baseCodes := make(map[string]Finding, len(base.Findings))
-	for _, f := range base.Findings {
-		baseCodes[f.Code] = f
+	findingKey := func(f Finding) string {
+		return f.Code + "\x00" + f.Message
 	}
-	currCodes := make(map[string]Finding, len(curr.Findings))
+
+	baseKeys := make(map[string]struct{}, len(base.Findings))
+	for _, f := range base.Findings {
+		baseKeys[findingKey(f)] = struct{}{}
+	}
+	currKeys := make(map[string]struct{}, len(curr.Findings))
 	for _, f := range curr.Findings {
-		currCodes[f.Code] = f
+		currKeys[findingKey(f)] = struct{}{}
 	}
 
 	added := make([]Finding, 0)
 	for _, f := range curr.Findings {
-		if _, ok := baseCodes[f.Code]; !ok {
+		if _, ok := baseKeys[findingKey(f)]; !ok {
 			added = append(added, f)
 		}
 	}
 
 	resolved := make([]Finding, 0)
 	for _, f := range base.Findings {
-		if _, ok := currCodes[f.Code]; !ok {
+		if _, ok := currKeys[findingKey(f)]; !ok {
 			resolved = append(resolved, f)
 		}
 	}

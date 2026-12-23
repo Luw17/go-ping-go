@@ -284,8 +284,9 @@ func presentOrMissing(v string) string {
 	if strings.TrimSpace(v) == "" {
 		return "Ausente"
 	}
-	if len(v) > 90 {
-		return "Presente (" + v[:87] + "...)"
+	runes := []rune(v)
+	if len(runes) > 90 {
+		return "Presente (" + string(runes[:87]) + "...)"
 	}
 	return "Presente (" + v + ")"
 }

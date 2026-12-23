@@ -198,3 +198,38 @@ func TestEvaluator_DownRecoveryAndSSLExpiry(t *testing.T) {
 		t.Fatalf("expected third event SSL_EXPIRING, got %s", pub.events[2].Type)
 	}
 }
+
+func TestEvaluator_HeartbeatDoesNotOverwriteLastCheckedAt(t *testing.T) {
+	now := time.Now().UTC()
+	errMsg := "heartbeat missed"
+	prober := &stubProber{
+		results: []ProbeResult{
+			{Status: domain.TargetStatusDown, ErrorMessage: &errMsg, CheckedAt: now},
+		},
+	}
+	targets := &stubTargetRepo{}
+	checks := &stubCheckRepo{}
+	incidents := &stubIncidentRepo{}
+	pub := &stubPublisher{}
+
+	ev := NewEvaluator(slog.New(slog.NewTextHandler(io.Discard, nil)), prober, targets, checks, incidents, pub, 14)
+
+	oldPing := now.Add(-10 * time.Minute)
+	err := ev.Evaluate(context.Background(), domain.Target{
+		ID:               "hb-1",
+		Name:             "Backup Cron",
+		URL:              "heartbeat://backup",
+		TargetType:       domain.TargetTypeHeartbeat,
+		CheckIntervalSec: 60,
+		LastCheckedAt:    &oldPing,
+	})
+	if err != nil {
+		t.Fatalf("evaluate heartbeat failed: %v", err)
+	}
+	if targets.lastState == nil {
+		t.Fatalf("expected state update")
+	}
+	if targets.lastState.LastCheckedAt != nil {
+		t.Fatalf("expected heartbeat evaluation to leave LastCheckedAt nil (preserved in DB), got %v", targets.lastState.LastCheckedAt)
+	}
+}

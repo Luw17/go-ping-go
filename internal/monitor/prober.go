@@ -11,9 +11,11 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
+	"github.com/Luw17/go-ping-go/internal/netguard"
 )
 
 const (
@@ -39,17 +41,20 @@ type Prober interface {
 
 // HTTPProber is a lightweight stdlib multi-protocol Prober (HTTP, TCP, DNS, Heartbeat).
 type HTTPProber struct {
-	transport *http.Transport
+	transport    *http.Transport
+	allowPrivate bool
 }
 
 func NewHTTPProber() *HTTPProber {
+	return NewHTTPProberWithOptions(false)
+}
+
+func NewHTTPProberWithOptions(allowPrivate bool) *HTTPProber {
 	return &HTTPProber{
+		allowPrivate: allowPrivate,
 		transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment,
-			DialContext: (&net.Dialer{
-				Timeout:   10 * time.Second,
-				KeepAlive: 30 * time.Second,
-			}).DialContext,
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           netguard.NewDialContext(10*time.Second, 30*time.Second, allowPrivate),
 			MaxIdleConns:          100,
 			MaxIdleConnsPerHost:   10,
 			IdleConnTimeout:       60 * time.Second,
@@ -91,13 +96,11 @@ func (p *HTTPProber) probeHTTP(ctx context.Context, target domain.Target) ProbeR
 		method = http.MethodGet
 	}
 
-	var ttfb time.Duration
+	var ttfbNS atomic.Int64
 	start := time.Now()
 	trace := &httptrace.ClientTrace{
 		GotFirstResponseByte: func() {
-			if ttfb == 0 {
-				ttfb = time.Since(start)
-			}
+			ttfbNS.CompareAndSwap(0, time.Since(start).Nanoseconds())
 		},
 	}
 
@@ -144,6 +147,7 @@ func (p *HTTPProber) probeHTTP(ctx context.Context, target domain.Target) ProbeR
 	}
 
 	totalMS := int(time.Since(start).Milliseconds())
+	ttfb := time.Duration(ttfbNS.Load())
 	if ttfb == 0 {
 		ttfb = time.Since(start)
 	}
@@ -204,8 +208,8 @@ func (p *HTTPProber) probeTCP(ctx context.Context, target domain.Target) ProbeRe
 
 	addr := normalizeTCPAddr(target.URL)
 	start := time.Now()
-	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	dialFn := netguard.NewDialContext(timeout, 0, p.allowPrivate)
+	conn, err := dialFn(ctx, "tcp", addr)
 	totalMS := int(time.Since(start).Milliseconds())
 
 	if err != nil {

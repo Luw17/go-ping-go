@@ -7,8 +7,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("resource not found")
-	ErrConflict = errors.New("resource conflict")
+	ErrNotFound     = errors.New("resource not found")
+	ErrConflict     = errors.New("resource conflict")
+	ErrInvalidInput = errors.New("invalid input")
 )
 
 // CreateTargetInput holds fields required to create a new monitored target.
@@ -66,7 +67,7 @@ type TargetCheckStateUpdate struct {
 	TargetID            string
 	Status              TargetStatus
 	ConsecutiveFailures int
-	LastCheckedAt       time.Time
+	LastCheckedAt       *time.Time
 	NextCheckAt         time.Time
 	SSLExpiresAt        *time.Time
 }

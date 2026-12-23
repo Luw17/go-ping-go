@@ -26,7 +26,7 @@ func TestHTTPProber_SuccessAndUnexpectedStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	prober := NewHTTPProber()
+	prober := NewHTTPProberWithOptions(true)
 
 	upRes := prober.Probe(context.Background(), domain.Target{
 		URL:            srv.URL + "/ok",
@@ -73,7 +73,7 @@ func TestHTTPProber_KeywordAndDegradedAndTCPAndHeartbeat(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	prober := NewHTTPProber()
+	prober := NewHTTPProberWithOptions(true)
 
 	// Keyword present -> UP
 	kw := "status=OK"
@@ -161,5 +161,15 @@ func TestHTTPProber_KeywordAndDegradedAndTCPAndHeartbeat(t *testing.T) {
 	})
 	if hbUp.Status != domain.TargetStatusUp {
 		t.Fatalf("expected heartbeat UP when fresh, got %s", hbUp.Status)
+	}
+
+	// Default prober must block loopback SSRF
+	strictProber := NewHTTPProber()
+	blockedRes := strictProber.Probe(context.Background(), domain.Target{
+		URL:            srv.URL,
+		ExpectedStatus: 200,
+	})
+	if blockedRes.Status != domain.TargetStatusDown {
+		t.Fatalf("expected strict prober to block loopback HTTP target, got %s", blockedRes.Status)
 	}
 }

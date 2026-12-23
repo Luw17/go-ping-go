@@ -76,11 +76,17 @@ func (e *Evaluator) Evaluate(ctx context.Context, target domain.Target) error {
 		consecutiveFailures = target.ConsecutiveFailures + 1
 	}
 
+	var lastCheckedAt *time.Time
+	if target.TargetType != domain.TargetTypeHeartbeat {
+		ts := result.CheckedAt
+		lastCheckedAt = &ts
+	}
+
 	err := e.targets.UpdateCheckState(ctx, domain.TargetCheckStateUpdate{
 		TargetID:            target.ID,
 		Status:              result.Status,
 		ConsecutiveFailures: consecutiveFailures,
-		LastCheckedAt:       result.CheckedAt,
+		LastCheckedAt:       lastCheckedAt,
 		NextCheckAt:         nextCheckAt,
 		SSLExpiresAt:        result.TLSExpiresAt,
 	})

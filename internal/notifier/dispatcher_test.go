@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func TestDispatcher_WebhookAndDiscordDelivery(t *testing.T) {
 		},
 	}
 
-	dispatcher := NewDispatcher(slog.New(slog.NewTextHandler(io.Discard, nil)), repo)
+	dispatcher := NewDispatcherWithOptions(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, true)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -203,7 +204,7 @@ func TestDispatcher_ScopedRoutingAndMaintenanceSuppression(t *testing.T) {
 		},
 	}
 
-	d := NewDispatcher(slog.New(slog.NewTextHandler(io.Discard, nil)), repo)
+	d := NewDispatcherWithOptions(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, true)
 	now := time.Now().UTC()
 
 	// Normal event should hit /global and /prod, NOT /other
@@ -227,5 +228,46 @@ func TestDispatcher_ScopedRoutingAndMaintenanceSuppression(t *testing.T) {
 	defer mu.Unlock()
 	if hits["/global"] != 1 || hits["/prod"] != 1 || hits["/other"] != 0 {
 		t.Fatalf("unexpected scoped delivery hits: %+v", hits)
+	}
+}
+
+func TestTelegramSender_RedactsBotTokenOnError(t *testing.T) {
+	secretToken := "123456:SUPER-SECRET-BOT-TOKEN"
+	cfg, _ := json.Marshal(map[string]any{"bot_token": secretToken, "chat_id": "999"})
+	sender := &TelegramSender{
+		client:  &http.Client{Timeout: 200 * time.Millisecond},
+		baseURL: "http://127.0.0.1:1", // unreachable port triggers *url.Error containing endpoint URL
+	}
+	err := sender.Send(context.Background(), domain.AlertChannel{
+		ID: "tg-1", Name: "TG", Type: domain.AlertChannelTelegram, Config: cfg,
+	}, domain.NotificationEvent{
+		Type: domain.AlertEventDown, Target: domain.Target{Name: "API"}, Message: "down",
+	})
+	if err == nil {
+		t.Fatalf("expected error from unreachable Telegram endpoint")
+	}
+	if strings.Contains(err.Error(), secretToken) {
+		t.Fatalf("bot_token leaked in error message: %s", err.Error())
+	}
+	if !strings.Contains(err.Error(), "[REDACTED]") {
+		t.Fatalf("expected [REDACTED] marker in error message, got: %s", err.Error())
+	}
+}
+
+func TestEmailSender_RejectsCRLFHeaderInjection(t *testing.T) {
+	cfg, _ := json.Marshal(map[string]any{
+		"host": "smtp.example.com",
+		"port": 587,
+		"from": "alerts@example.com\r\nBcc: evil@attacker.com",
+		"to":   []string{"ops@example.com"},
+	})
+	sender := &EmailSender{}
+	err := sender.Send(context.Background(), domain.AlertChannel{
+		ID: "em-1", Name: "Email", Type: domain.AlertChannelEmail, Config: cfg,
+	}, domain.NotificationEvent{
+		Type: domain.AlertEventDown, Target: domain.Target{Name: "API"}, Message: "down",
+	})
+	if err == nil {
+		t.Fatalf("expected CRLF injection in from address to be rejected")
 	}
 }
