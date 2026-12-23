@@ -22,6 +22,7 @@ type HealthChecker interface {
 type Dependencies struct {
 	Logger            *slog.Logger
 	APIKey            string
+	MetricsPublic     bool
 	Health            HealthChecker
 	Targets           domain.TargetRepository
 	Checks            domain.CheckRepository
@@ -39,6 +40,7 @@ type Dependencies struct {
 type Server struct {
 	logger            *slog.Logger
 	apiKey            string
+	metricsPublic     bool
 	health            HealthChecker
 	targets           domain.TargetRepository
 	checks            domain.CheckRepository
@@ -57,6 +59,7 @@ func NewServer(deps Dependencies) *Server {
 	s := &Server{
 		logger:            deps.Logger,
 		apiKey:            deps.APIKey,
+		metricsPublic:     deps.MetricsPublic,
 		health:            deps.Health,
 		targets:           deps.Targets,
 		checks:            deps.Checks,
@@ -75,14 +78,18 @@ func NewServer(deps Dependencies) *Server {
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.recoverer(s.requestLogger(s.mux))
+	return s.recoverer(s.securityHeaders(s.requestLogger(s.mux)))
 }
 
 func (s *Server) routes() {
 	// Public routes & embedded UI
 	web.RegisterRoutes(s.mux)
 	s.mux.HandleFunc("GET /health", s.handleHealth)
-	s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+	if s.metricsPublic {
+		s.mux.HandleFunc("GET /metrics", s.handleMetrics)
+	} else {
+		s.mux.Handle("GET /metrics", s.apiKeyAuth(http.HandlerFunc(s.handleMetrics)))
+	}
 	s.mux.HandleFunc("GET /status", s.handlePublicStatus)
 	s.mux.HandleFunc("GET /status/{slug}", s.handlePublicStatusBySlug)
 	s.mux.HandleFunc("GET /badge/{slug}", s.handlePublicBadge)
@@ -174,6 +181,17 @@ func (s *Server) requestLogger(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) apiKeyAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.apiKey == "" {
@@ -181,9 +199,14 @@ func (s *Server) apiKeyAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		var token string
+		if auth := r.Header.Get("Authorization"); auth != "" {
+			if bearer, ok := strings.CutPrefix(auth, "Bearer "); ok {
+				token = strings.TrimSpace(bearer)
+			}
+		}
 		if token == "" {
-			token = r.Header.Get("X-API-Key")
+			token = strings.TrimSpace(r.Header.Get("X-API-Key"))
 		}
 
 		if subtle.ConstantTimeCompare([]byte(token), []byte(s.apiKey)) != 1 {

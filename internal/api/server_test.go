@@ -132,3 +132,54 @@ func TestServer_MetricsBadgeAndHeartbeat(t *testing.T) {
 		t.Fatalf("expected 200 ok on /heartbeat, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestServer_AuthStrictBearerMetricsProtectionAndHeaders(t *testing.T) {
+	srv := NewServer(Dependencies{
+		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+		APIKey:    "super-secret",
+		Targets:   &stubTargets{},
+		Checks:    &stubChecks{},
+		Incidents: &stubIncidents{},
+	})
+
+	// /metrics must require auth by default when APIKey is set
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on /metrics without auth, got %d", rec.Code)
+	}
+
+	// Security headers must be present
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("expected security headers, got %+v", rec.Header())
+	}
+
+	// Authorization header without "Bearer " prefix must be rejected
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/targets", nil)
+	req.Header.Set("Authorization", "super-secret")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for Authorization without Bearer prefix, got %d", rec.Code)
+	}
+
+	// Proper Bearer auth succeeds on /metrics
+	req = httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer super-secret")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /metrics with Bearer token, got %d", rec.Code)
+	}
+
+	// Alert config masking & unmasked merge
+	raw := []byte(`{"webhook_url":"https://discord.com/api/webhooks/123/secret","headers":{"Authorization":"Bearer tok"}}`)
+	masked := maskConfigJSON(raw)
+	if strings.Contains(string(masked), "123/secret") || strings.Contains(string(masked), "Bearer tok") {
+		t.Fatalf("expected secrets to be masked, got %s", string(masked))
+	}
+	merged := mergeMaskedConfig(raw, masked)
+	if !strings.Contains(string(merged), "123/secret") || !strings.Contains(string(merged), "Bearer tok") {
+		t.Fatalf("expected masked values to restore original secrets on merge, got %s", string(merged))
+	}
+}

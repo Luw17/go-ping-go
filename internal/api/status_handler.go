@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
 )
@@ -151,8 +152,8 @@ func (s *Server) handlePublicBadge(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now().UTC()
 	label := target.Name
-	if len(label) > 28 {
-		label = label[:28]
+	if runes := []rune(label); len(runes) > 28 {
+		label = string(runes[:28])
 	}
 
 	value := strings.ToUpper(string(target.CurrentStatus))
@@ -186,11 +187,11 @@ func (s *Server) handlePublicBadge(w http.ResponseWriter, r *http.Request) {
 }
 
 func renderBadgeSVG(label, value, color string) string {
-	leftW := len(label)*7 + 16
+	leftW := utf8.RuneCountInString(label)*7 + 16
 	if leftW < 54 {
 		leftW = 54
 	}
-	rightW := len(value)*7 + 16
+	rightW := utf8.RuneCountInString(value)*7 + 16
 	if rightW < 54 {
 		rightW = 54
 	}

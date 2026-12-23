@@ -50,8 +50,10 @@ func main() {
 		}
 	case "version", "-v", "--version":
 		fmt.Printf("gopinggo %s\n", version)
+	case "help", "-h", "--help":
+		fmt.Printf("usage: gopinggo [serve|migrate|audit <url> [--json] [--pdf <file.pdf>] [--min-score <N>] [--fail-on-critical] [--sitemap-sample <N>]|version|help]\n")
 	default:
-		fmt.Fprintf(os.Stderr, "usage: gopinggo [serve|migrate|audit <url> [--json] [--pdf <file.pdf>] [--min-score <N>] [--fail-on-critical] [--sitemap-sample <N>]|version]\n")
+		fmt.Fprintf(os.Stderr, "usage: gopinggo [serve|migrate|audit <url> [--json] [--pdf <file.pdf>] [--min-score <N>] [--fail-on-critical] [--sitemap-sample <N>]|version|help]\n")
 		os.Exit(2)
 	}
 }
@@ -63,6 +65,9 @@ func runServe() error {
 	}
 
 	logger := newLogger(cfg.LogLevel)
+	if strings.TrimSpace(cfg.APIKey) == "" {
+		logger.Warn("GOPINGGO_API_KEY is empty; /api/v1, /mcp, and /metrics endpoints are unauthenticated")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -84,9 +89,9 @@ func runServe() error {
 	auditRepo := postgres.NewAuditRepo(pool)
 	alertRepo := postgres.NewAlertChannelRepo(pool)
 
-	dispatcher := notifier.NewDispatcher(logger, alertRepo)
+	dispatcher := notifier.NewDispatcherWithOptions(logger, alertRepo, cfg.AllowPrivateNets)
 
-	prober := monitor.NewHTTPProber()
+	prober := monitor.NewHTTPProberWithOptions(cfg.AllowPrivateNets)
 	evaluator := monitor.NewEvaluator(
 		logger,
 		prober,
@@ -105,7 +110,7 @@ func runServe() error {
 		cfg.CheckRetentionDays,
 	)
 
-	auditEngine := auditor.NewEngine()
+	auditEngine := auditor.NewEngineWithOptions(cfg.AllowPrivateNets)
 	auditService := auditor.NewService(logger, auditEngine, targetRepo, auditRepo, dispatcher)
 	auditScheduler := auditor.NewScheduler(logger, targetRepo, auditService)
 
@@ -137,6 +142,7 @@ func runServe() error {
 	apiServer := api.NewServer(api.Dependencies{
 		Logger:            logger,
 		APIKey:            cfg.APIKey,
+		MetricsPublic:     cfg.MetricsPublic,
 		Health:            pool,
 		Targets:           targetRepo,
 		Checks:            checkRepo,
@@ -220,32 +226,46 @@ func runAuditCLI(args []string) error {
 			asJSON = true
 		case a == "--fail-on-critical":
 			failOnCritical = true
-		case a == "--pdf" && i+1 < len(args):
+		case a == "--pdf":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--pdf requires a file path argument")
+			}
 			pdfOut = args[i+1]
 			i++
-		case a == "--min-score" && i+1 < len(args):
+		case a == "--min-score":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--min-score requires an integer between 0 and 100")
+			}
 			v, err := strconv.Atoi(args[i+1])
 			if err != nil || v < 0 || v > 100 {
 				return fmt.Errorf("--min-score must be an integer between 0 and 100")
 			}
 			minScore = v
 			i++
-		case a == "--sitemap-sample" && i+1 < len(args):
+		case a == "--sitemap-sample":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--sitemap-sample requires an integer between 0 and 20")
+			}
 			v, err := strconv.Atoi(args[i+1])
 			if err != nil || v < 0 || v > 20 {
 				return fmt.Errorf("--sitemap-sample must be an integer between 0 and 20")
 			}
 			sitemapSample = v
 			i++
-		case !strings.HasPrefix(a, "-") && targetURL == "":
+		case strings.HasPrefix(a, "-"):
+			return fmt.Errorf("unknown flag %q", a)
+		case targetURL == "":
 			targetURL = a
+		default:
+			return fmt.Errorf("unexpected argument %q", a)
 		}
 	}
 	if targetURL == "" {
 		return fmt.Errorf("usage: gopinggo audit <url> [--json] [--pdf <file.pdf>] [--min-score <0-100>] [--fail-on-critical] [--sitemap-sample <0-20>]")
 	}
 
-	engine := auditor.NewEngine()
+	allowPrivate, _ := strconv.ParseBool(os.Getenv("GOPINGGO_ALLOW_PRIVATE_NETS"))
+	engine := auditor.NewEngineWithOptions(allowPrivate)
 	report, err := engine.RunWithOptions(context.Background(), targetURL, auditor.RunOptions{
 		SitemapSample: sitemapSample,
 	})

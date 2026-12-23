@@ -2,9 +2,15 @@ package mcp
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -235,7 +241,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 	case "get_status_summary":
 		targets, err := s.deps.Targets.List(ctx)
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		var up, degraded, down, unknown, scoreCount, scoreSum int
 		for _, t := range targets {
@@ -285,7 +291,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 		_ = json.Unmarshal(rawArgs, &args)
 		targets, err := s.deps.Targets.List(ctx)
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		tag := strings.ToLower(strings.TrimSpace(args.Tag))
 		if tag != "" {
@@ -311,7 +317,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 		}
 		target, err := s.deps.Targets.GetByID(ctx, args.ID)
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		out := map[string]any{"target": target}
 		if s.deps.Checks != nil {
@@ -336,26 +342,68 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			IsPublic         bool     `json:"is_public"`
 		}
 		if err := json.Unmarshal(rawArgs, &args); err != nil {
-			return "error: invalid arguments: " + err.Error(), true
+			return "error: invalid arguments", true
 		}
-		if strings.TrimSpace(args.Name) == "" || strings.TrimSpace(args.URL) == "" {
-			return "error: name and url are required", true
+		name := strings.TrimSpace(args.Name)
+		rawURL := strings.TrimSpace(args.URL)
+		if name == "" {
+			return "error: name is required", true
 		}
 		tt := domain.TargetType(strings.ToLower(strings.TrimSpace(args.TargetType)))
 		if tt == "" {
 			tt = domain.TargetTypeHTTP
 		}
+		switch tt {
+		case domain.TargetTypeHTTP:
+			u, err := url.Parse(rawURL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return "error: url must be a valid http or https URL", true
+			}
+		case domain.TargetTypeTCP:
+			hostPort := rawURL
+			if strings.Contains(hostPort, "://") {
+				if u, err := url.Parse(hostPort); err == nil && u.Host != "" {
+					hostPort = u.Host
+				}
+			}
+			host, portStr, err := net.SplitHostPort(hostPort)
+			port, pErr := strconv.Atoi(portStr)
+			if err != nil || strings.TrimSpace(host) == "" || pErr != nil || port < 1 || port > 65535 {
+				return "error: url for tcp target must be host:port with port 1..65535", true
+			}
+		case domain.TargetTypeDNS:
+			if rawURL == "" {
+				return "error: url for dns target must be a hostname", true
+			}
+		case domain.TargetTypeHeartbeat:
+			if rawURL == "" {
+				rawURL = "heartbeat://job"
+			}
+		default:
+			return "error: target_type must be one of: http, tcp, dns, heartbeat", true
+		}
+		if args.DegradedMS < 0 {
+			return "error: degraded_ms must be >= 0", true
+		}
 		interval := args.CheckIntervalSec
-		if interval < 10 {
+		if interval == 0 {
 			interval = 60
+		} else if interval < 10 || interval > 86400 {
+			return "error: check_interval_sec must be between 10 and 86400", true
 		}
 		var kw *string
 		if s := strings.TrimSpace(args.Keyword); s != "" {
 			kw = &s
 		}
+		var hbToken *string
+		if tt == domain.TargetTypeHeartbeat {
+			tok := generateMCPToken(12)
+			hbToken = &tok
+		}
+		tags := normalizeMCPTags(args.Tags)
 		created, err := s.deps.Targets.Create(ctx, domain.CreateTargetInput{
-			Name:               strings.TrimSpace(args.Name),
-			URL:                strings.TrimSpace(args.URL),
+			Name:               name,
+			URL:                rawURL,
 			TargetType:         tt,
 			Method:             http.MethodGet,
 			ExpectedStatus:     http.StatusOK,
@@ -364,7 +412,8 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			DegradedMS:         args.DegradedMS,
 			Keyword:            kw,
 			KeywordShouldExist: true,
-			Tags:               args.Tags,
+			HeartbeatToken:     hbToken,
+			Tags:               tags,
 			CheckIntervalSec:   interval,
 			RetryCount:         2,
 			RetryDelaySec:      5,
@@ -374,7 +423,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			IsPublic:           args.IsPublic,
 		})
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		return mustMarshal(created), false
 
@@ -397,7 +446,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			incidents, err = s.deps.Incidents.ListRecent(ctx, args.Limit)
 		}
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		return mustMarshal(incidents), false
 
@@ -413,18 +462,21 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 			}
 			target, err := s.deps.Targets.GetByID(ctx, args.TargetID)
 			if err != nil {
-				return "error: " + err.Error(), true
+				return "error: " + sanitizeMCPError(err), true
+			}
+			if target.TargetType != domain.TargetTypeHTTP {
+				return "error: audits are only supported for http targets", true
 			}
 			audit, err := s.deps.AuditRunner.RunForTarget(ctx, target, domain.AuditTriggerManual)
 			if err != nil {
-				return "error: " + err.Error(), true
+				return "error: audit execution failed", true
 			}
 			return mustMarshal(audit), false
 		}
 		if strings.TrimSpace(args.URL) != "" {
 			rep, err := s.deps.AuditEngine.Run(ctx, strings.TrimSpace(args.URL), nil)
 			if err != nil {
-				return "error: " + err.Error(), true
+				return "error: audit execution failed: " + err.Error(), true
 			}
 			return mustMarshal(rep), false
 		}
@@ -443,7 +495,7 @@ func (s *Server) callTool(ctx context.Context, name string, rawArgs json.RawMess
 		}
 		audits, err := s.deps.Audits.ListByTarget(ctx, args.TargetID, args.Limit)
 		if err != nil {
-			return "error: " + err.Error(), true
+			return "error: " + sanitizeMCPError(err), true
 		}
 		return mustMarshal(audits), false
 
@@ -464,4 +516,42 @@ func mustMarshal(v any) string {
 		return "{}"
 	}
 	return string(b)
+}
+
+func sanitizeMCPError(err error) string {
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return "resource not found"
+	case errors.Is(err, domain.ErrConflict):
+		return "resource already exists"
+	case errors.Is(err, domain.ErrInvalidInput):
+		return "invalid input"
+	default:
+		return "internal error"
+	}
+}
+
+func generateMCPToken(numBytes int) string {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("hb%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
+
+func normalizeMCPTags(raw []string) []string {
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, t := range raw {
+		s := strings.ToLower(strings.TrimSpace(t))
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
 }

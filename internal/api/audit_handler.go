@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -27,6 +29,10 @@ func (s *Server) handleTriggerAudit(w http.ResponseWriter, r *http.Request) {
 	target, err := s.targets.GetByID(r.Context(), id)
 	if err != nil {
 		writeDomainError(w, err)
+		return
+	}
+	if target.TargetType != domain.TargetTypeHTTP {
+		writeError(w, http.StatusBadRequest, "audits are only supported for http targets")
 		return
 	}
 
@@ -91,6 +97,14 @@ func (s *Server) handleAuditDiff(w http.ResponseWriter, r *http.Request) {
 		a, err := s.audits.GetByID(r.Context(), againstID)
 		if err != nil {
 			writeDomainError(w, err)
+			return
+		}
+		if a.Status != domain.AuditStatusCompleted {
+			writeError(w, http.StatusBadRequest, "baseline audit is not completed")
+			return
+		}
+		if a.TargetID != currAudit.TargetID {
+			writeError(w, http.StatusBadRequest, "baseline audit belongs to a different target")
 			return
 		}
 		baseAudit = &a
@@ -208,11 +222,9 @@ func (s *Server) handleNotifyAudit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var payload notifyAuditPayload
-	if r.ContentLength > 0 {
-		if err := decodeJSON(r, &payload); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid JSON payload: "+err.Error())
-			return
-		}
+	if err := decodeJSON(r, &payload); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload: "+err.Error())
+		return
 	}
 
 	target, err := s.targets.GetByID(r.Context(), audit.TargetID)

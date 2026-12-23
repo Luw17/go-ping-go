@@ -22,6 +22,8 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, domain.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid input")
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, "resource not found")
 	case errors.Is(err, domain.ErrConflict):

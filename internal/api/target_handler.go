@@ -4,13 +4,18 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Luw17/go-ping-go/internal/domain"
 )
+
+var validSlugRegex = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 type targetPayload struct {
 	Name               string            `json:"name"`
@@ -60,8 +65,19 @@ func (p targetPayload) validateAndNormalize(isCreate bool) (domain.CreateTargetI
 			return domain.CreateTargetInput{}, fmt.Errorf("url must be a valid http or https URL")
 		}
 	case domain.TargetTypeTCP:
-		if rawURL == "" || !strings.Contains(rawURL, ":") {
+		hostPort := rawURL
+		if strings.Contains(hostPort, "://") {
+			if parsed, err := url.Parse(hostPort); err == nil && parsed.Host != "" {
+				hostPort = parsed.Host
+			}
+		}
+		host, portStr, err := net.SplitHostPort(hostPort)
+		if err != nil || strings.TrimSpace(host) == "" {
 			return domain.CreateTargetInput{}, fmt.Errorf("url for tcp target must be host:port (e.g. db.example.com:5432)")
+		}
+		port, err := strconv.Atoi(portStr)
+		if err != nil || port < 1 || port > 65535 {
+			return domain.CreateTargetInput{}, fmt.Errorf("tcp port must be an integer between 1 and 65535")
 		}
 	case domain.TargetTypeDNS:
 		if rawURL == "" {
@@ -77,6 +93,9 @@ func (p targetPayload) validateAndNormalize(isCreate bool) (domain.CreateTargetI
 	if p.Slug != nil {
 		s := strings.TrimSpace(*p.Slug)
 		if s != "" {
+			if len(s) > 64 || !validSlugRegex.MatchString(s) {
+				return domain.CreateTargetInput{}, fmt.Errorf("slug must be lowercase alphanumeric with hyphens only (max 64 chars)")
+			}
 			slug = &s
 		}
 	}
@@ -100,16 +119,15 @@ func (p targetPayload) validateAndNormalize(isCreate bool) (domain.CreateTargetI
 	}
 
 	timeoutMS := p.TimeoutMS
-	if timeoutMS <= 0 {
+	if timeoutMS == 0 {
 		timeoutMS = 10000
-	}
-	if timeoutMS > 60000 {
-		timeoutMS = 60000
+	} else if timeoutMS < 500 || timeoutMS > 60000 {
+		return domain.CreateTargetInput{}, fmt.Errorf("timeout_ms must be between 500 and 60000")
 	}
 
 	degradedMS := p.DegradedMS
 	if degradedMS < 0 {
-		degradedMS = 0
+		return domain.CreateTargetInput{}, fmt.Errorf("degraded_ms must be >= 0")
 	}
 
 	var keyword *string
@@ -146,11 +164,10 @@ func (p targetPayload) validateAndNormalize(isCreate bool) (domain.CreateTargetI
 	}
 
 	intervalSec := p.CheckIntervalSec
-	if intervalSec <= 0 {
+	if intervalSec == 0 {
 		intervalSec = 60
-	}
-	if intervalSec < 10 {
-		return domain.CreateTargetInput{}, fmt.Errorf("check_interval_sec must be at least 10 seconds")
+	} else if intervalSec < 10 || intervalSec > 86400 {
+		return domain.CreateTargetInput{}, fmt.Errorf("check_interval_sec must be between 10 and 86400 seconds")
 	}
 
 	retryCount := 2
@@ -274,6 +291,18 @@ func (s *Server) handleUpdateTarget(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	if in.TargetType == domain.TargetTypeHeartbeat && in.HeartbeatToken == nil {
+		existing, err := s.targets.GetByID(r.Context(), id)
+		if err != nil {
+			writeDomainError(w, err)
+			return
+		}
+		if existing.HeartbeatToken == nil || strings.TrimSpace(*existing.HeartbeatToken) == "" {
+			tok := generateRandomToken(12)
+			in.HeartbeatToken = &tok
+		}
 	}
 
 	target, err := s.targets.Update(r.Context(), id, domain.UpdateTargetInput(in))
@@ -417,7 +446,7 @@ func (s *Server) handleHeartbeatPing(w http.ResponseWriter, r *http.Request) {
 		TargetID:            target.ID,
 		Status:              domain.TargetStatusUp,
 		ConsecutiveFailures: 0,
-		LastCheckedAt:       now,
+		LastCheckedAt:       &now,
 		NextCheckAt:         nextCheck,
 	}); err != nil {
 		s.logger.Error("update heartbeat target state failed", "target_id", target.ID, "error", err)

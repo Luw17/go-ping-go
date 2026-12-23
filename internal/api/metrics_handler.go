@@ -47,8 +47,8 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		if t.CurrentStatus == domain.TargetStatusUp || t.CurrentStatus == domain.TargetStatusDegraded {
 			val = 1
 		}
-		fmt.Fprintf(&b, "gopinggo_target_up{id=%q,name=%q,url=%q,type=%q} %d\n",
-			t.ID, t.Name, t.URL, string(t.TargetType), val)
+		fmt.Fprintf(&b, "gopinggo_target_up{id=\"%s\",name=\"%s\",url=\"%s\",type=\"%s\"} %d\n",
+			escapePromLabel(t.ID), escapePromLabel(t.Name), escapePromLabel(t.URL), escapePromLabel(string(t.TargetType)), val)
 	}
 
 	b.WriteString("# HELP gopinggo_target_degraded Whether target is currently in degraded latency state (1=degraded, 0=otherwise).\n")
@@ -58,22 +58,23 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		if t.CurrentStatus == domain.TargetStatusDegraded {
 			val = 1
 		}
-		fmt.Fprintf(&b, "gopinggo_target_degraded{id=%q,name=%q} %d\n", t.ID, t.Name, val)
+		fmt.Fprintf(&b, "gopinggo_target_degraded{id=\"%s\",name=\"%s\"} %d\n",
+			escapePromLabel(t.ID), escapePromLabel(t.Name), val)
 	}
 
 	b.WriteString("# HELP gopinggo_target_consecutive_failures Consecutive failed checks for a target.\n")
 	b.WriteString("# TYPE gopinggo_target_consecutive_failures gauge\n")
 	for _, t := range targets {
-		fmt.Fprintf(&b, "gopinggo_target_consecutive_failures{id=%q,name=%q} %d\n",
-			t.ID, t.Name, t.ConsecutiveFailures)
+		fmt.Fprintf(&b, "gopinggo_target_consecutive_failures{id=\"%s\",name=\"%s\"} %d\n",
+			escapePromLabel(t.ID), escapePromLabel(t.Name), t.ConsecutiveFailures)
 	}
 
 	b.WriteString("# HELP gopinggo_target_health_score Latest technical/security/SEO Health Score (0-100).\n")
 	b.WriteString("# TYPE gopinggo_target_health_score gauge\n")
 	for _, t := range targets {
 		if t.LastAuditScore != nil {
-			fmt.Fprintf(&b, "gopinggo_target_health_score{id=%q,name=%q} %d\n",
-				t.ID, t.Name, *t.LastAuditScore)
+			fmt.Fprintf(&b, "gopinggo_target_health_score{id=\"%s\",name=\"%s\"} %d\n",
+				escapePromLabel(t.ID), escapePromLabel(t.Name), *t.LastAuditScore)
 		}
 	}
 
@@ -82,12 +83,23 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	for _, t := range targets {
 		if t.SSLExpiresAt != nil {
 			days := t.SSLExpiresAt.Sub(now).Hours() / 24
-			fmt.Fprintf(&b, "gopinggo_target_ssl_days_remaining{id=%q,name=%q} %.2f\n",
-				t.ID, t.Name, days)
+			fmt.Fprintf(&b, "gopinggo_target_ssl_days_remaining{id=\"%s\",name=\"%s\"} %.2f\n",
+				escapePromLabel(t.ID), escapePromLabel(t.Name), days)
 		}
 	}
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(b.String()))
+}
+
+var promLabelReplacer = strings.NewReplacer(
+	`\`, `\\`,
+	`"`, `\"`,
+	"\n", `\n`,
+	"\r", "",
+)
+
+func escapePromLabel(s string) string {
+	return promLabelReplacer.Replace(s)
 }
